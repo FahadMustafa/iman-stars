@@ -1,0 +1,7 @@
+# Build output and local tool caches
+dist/
+.wrangler/
+node_modules/
+
+# Family data saved by server.js at home (games, players, reviews). The cloud copy is the main one.
+data/

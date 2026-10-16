@@ -1,0 +1,8 @@
+# Cloudflare Pages settings, written by tools/deploy.js.
+name = "iman-stars"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "STORE"
+id = "REDACTED_KV_ID"
