@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "iman_stars",
+  "project_id": "eeff4239-40b5-4d44-a46f-f9d42fbb0c3f"
+}

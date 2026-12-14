@@ -5,3 +5,10 @@ node_modules/
 
 # Family data saved by server.js at home (games, players, reviews). The cloud copy is the main one.
 data/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
