@@ -3,14 +3,38 @@
 // in the browser and are sent the next time the game is online.
 // When hosted, every family has its own family code; it's sent with each request and picks their data.
 const Storage = (() => {
-  const KEY = (name) => `imanstars.${name}`;
+  // Guests keep everything in their own device-only namespace and never talk to the server.
+  // 'family', 'config' and 'session' are device-wide; everything else belongs to the session.
+  const SHARED = ['family', 'config', 'session'];
+  let guest = (() => {
+    try {
+      return localStorage.getItem('imanstars.session') === '"guest"';
+    } catch {
+      return false;
+    }
+  })();
+  const KEY = (name) => (guest && !SHARED.includes(name) ? `imanstars.guest.${name}` : `imanstars.${name}`);
+  const DATA = ['history', 'profiles', 'review', 'pending', 'pendingGames', 'game']; // 'game' = paused-game snapshot (resume.js)
+  // When browser storage is unavailable, keep this tab playable until it closes.
+  const volatile = new Map();
+  function drop(names) {
+    for (const name of names) {
+      try {
+        volatile.delete(KEY(name));
+        localStorage.removeItem(KEY(name));
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  let session = 0;
   let online = true;
   let needsFamily = false;
   let onChange = () => {};
 
   function local(name, fallback) {
     try {
-      const raw = localStorage.getItem(KEY(name));
+      const raw = volatile.get(KEY(name)) ?? localStorage.getItem(KEY(name));
       return raw ? JSON.parse(raw) : fallback;
     } catch {
       return fallback;
@@ -18,10 +42,12 @@ const Storage = (() => {
   }
 
   function saveLocal(name, value) {
+    const raw = JSON.stringify(value);
     try {
-      localStorage.setItem(KEY(name), JSON.stringify(value));
+      localStorage.setItem(KEY(name), raw);
+      volatile.delete(KEY(name));
     } catch {
-      /* private window or storage blocked — ignore */
+      volatile.set(KEY(name), raw);
     }
   }
 
@@ -42,10 +68,13 @@ const Storage = (() => {
     }
   }
 
-  async function request(method, name, body) {
+  async function request(method, name, body, lookupCode) {
+    // Guest data never leaves the browser; only the config and family lookups may go out.
+    if (guest && !['config', 'family'].includes(name) && !(method === 'GET' && lookupCode !== undefined)) throw new Error('guest');
+    const epoch = session;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 7000);
-    const code = local('family', null)?.code || '';
+    const code = lookupCode ?? (guest || name === 'config' ? '' : local('family', null)?.code || '');
     try {
       const res = await fetch(`api/${name}`, {
         method,
@@ -57,16 +86,26 @@ const Storage = (() => {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
+      if (session !== epoch) throw new Error('session changed');
       setOnline(true);
+      if (res.status === 410 && !lookupCode) {
+        session++;
+        drop([...DATA,'family']);
+        needsFamily = true;
+        onChange();
+        throw Object.assign(new Error('deleted'), {status:410});
+      }
       if (res.status === 401) {
         needsFamily = true;
         throw new Error('401');
       }
       if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status, body: await res.json().catch(() => null) });
       if (name !== 'config') needsFamily = false;
-      return await res.json();
+      const value = await res.json();
+      if (session !== epoch) throw new Error('session changed');
+      return value;
     } catch (e) {
-      if (!e.status && e.message !== '401') setOnline(false);
+      if (session === epoch && !e.status && e.message !== '401') setOnline(false);
       throw e;
     } finally {
       clearTimeout(timer);
@@ -75,6 +114,7 @@ const Storage = (() => {
 
   // Send anything that was saved while offline. Returns true when everything is up to date.
   async function sync() {
+    if (guest || needsFamily) return true;
     try {
       const p = pending();
       if (p.history) {
@@ -100,24 +140,80 @@ const Storage = (() => {
   }
 
   window.addEventListener('online', () => sync());
+  // A family switch in another tab changes the keys shared by this origin. Discard
+  // this tab's in-memory game before any more actions can use the new credentials.
+  window.addEventListener('storage', event => {
+    if (['imanstars.family','imanstars.session'].includes(event.key) && event.oldValue !== event.newValue) {
+      session++;
+      S.game = null;
+      location.reload();
+    }
+  });
 
   return {
+    get temporary() { return volatile.size > 0; },
+    get session() { return session; },
     get online() {
       return online;
+    },
+    get guest() {
+      return guest;
     },
     get needsFamily() {
       return needsFamily;
     },
     get family() {
-      return local('family', null);
+      return guest ? null : local('family', null);
     },
     get pendingCount() {
+      if (guest) return 0;
       return Object.keys(pending()).length + pendingGames().length;
     },
     set onChange(fn) {
       onChange = fn;
     },
     sync,
+
+    // Paused-game snapshot for this guest/household/family only; null removes it. Never sent to the server.
+    gameSnapshot: () => local('game', null),
+    saveGame(value) {
+      if (value) saveLocal('game', value);
+      else drop(['game']);
+    },
+
+    // Start (or continue) playing as guests on this device only.
+    startGuest() {
+      session++;
+      guest = true;
+      saveLocal('session', 'guest');
+      needsFamily = false;
+    },
+
+    // Guest's own copy of a store, readable from any session (to carry a game into a family).
+    guestData(name, fallback) {
+      try {
+        const key = `imanstars.guest.${name}`;
+        const raw = volatile.get(key) ?? localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    },
+
+    // Forget everything guests did on this device.
+    clearGuest() {
+      const was = guest;
+      guest = true;
+      drop(DATA);
+      guest = was;
+    },
+
+    // Back to the household or family this device had before (guest data stays until cleared).
+    endGuest() {
+      session++;
+      guest = false;
+      drop(['session']);
+    },
 
     // Hosted (many families) or at home (one family)? Remembered for when we're offline.
     async config() {
@@ -126,7 +222,7 @@ const Storage = (() => {
         saveLocal('config', cfg);
         return cfg;
       } catch {
-        return local('config', { multiFamily: false });
+        return local('config', { multiFamily: true });
       }
     },
 
@@ -143,46 +239,68 @@ const Storage = (() => {
 
     // Looks a code up without switching to it. Returns { name }, or 'notfound' / 'slow' / 'offline'.
     async findFamily(code) {
-      const saved = local('family', null);
-      saveLocal('family', { code });
       try {
-        const meta = await request('GET', 'family');
+        const meta = await request('GET', 'family', undefined, code);
         return { name: meta.name || '' };
       } catch (e) {
-        return e.message === '401' ? 'notfound' : e.status === 429 ? 'slow' : 'offline';
+        return e.message === '401' || e.status === 410 ? 'notfound' : e.status === 429 ? 'slow' : 'offline';
       } finally {
-        saveLocal('family', saved);
         needsFamily = false;
       }
     },
 
+    // Read the destination before switching. An interrupted lookup must never look
+    // like an empty family and cause the guest roster to replace existing profiles.
+    async destination(code) {
+      const data = {};
+      try {
+        await Promise.all(['profiles','history','review'].map(async key => {
+          data[key] = await request('GET', key, undefined, code);
+        }));
+        if (!data.profiles || !Array.isArray(data.history) || !data.review) return null;
+        return data;
+      } catch {
+        return null;
+      } finally {
+        needsFamily = false;
+      }
+    },
+
+    cacheDestination(data) {
+      for (const key of ['profiles','history','review']) saveLocal(key, data[key]);
+    },
+
     // Switch this device to a family. What was cached for another family is dropped.
     useFamily(family) {
-      if (local('family', null)?.code !== family.code) {
-        for (const name of ['history', 'profiles', 'review', 'pending', 'pendingGames']) {
-          try {
-            localStorage.removeItem(KEY(name));
-          } catch {
-            /* ignore */
-          }
-        }
-      }
+      this.endGuest();
+      if (local('family', null)?.code !== family.code) drop(DATA);
       saveLocal('family', family);
       needsFamily = false;
     },
 
+    async deleteFamily(code) {
+      if (guest || !local('family',null)?.code) return false;
+      try {
+        const result = await request('DELETE', 'family', { code });
+        if (!result.deleted) return false;
+        this.leaveFamily();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
     leaveFamily() {
       this.useFamily({ code: '' });
-      try {
-        localStorage.removeItem(KEY('family'));
-      } catch {
-        /* ignore */
-      }
+      drop(['family']);
     },
 
     // Server copy wins unless this browser has unsent changes.
     async load(name, fallback) {
+      const epoch = session;
       await sync();
+      if (session !== epoch || needsFamily) return fallback;
+      if (guest) return local(name, fallback);
       if (!pending()[name] && !(name === 'history' && pendingGames().length)) {
         try {
           const value = await request('GET', name);
@@ -196,26 +314,31 @@ const Storage = (() => {
     },
 
     async save(name, value) {
+      const epoch = session;
       saveLocal(name, value);
       try {
         await request('PUT', name, value);
         setPending(name, false);
       } catch {
-        setPending(name, true);
+        if (!guest && session === epoch) setPending(name, true);
       }
       onChange();
       return value;
     },
 
     async addGame(game) {
-      const record = { ...game, id: Date.now().toString(36), date: new Date().toISOString() };
-      const history = [...local('history', []), record];
+      const epoch = session;
+      // A game keeps its id when carried from guest play into a family, so it's only ever saved once.
+      const record = { id: Date.now().toString(36), date: new Date().toISOString(), ...game };
+      const old = local('history', []);
+      if (old.some((g) => g.id === record.id)) return old;
+      const history = [...old, record];
       saveLocal('history', history);
       try {
         if (pending().history) throw new Error('history must be re-sent first');
         await request('POST', 'history', record);
       } catch {
-        if (!pending().history) saveLocal('pendingGames', [...pendingGames(), record]);
+        if (!guest && session === epoch && !pending().history) saveLocal('pendingGames', [...pendingGames(), record]);
       }
       onChange();
       return history;
@@ -223,13 +346,14 @@ const Storage = (() => {
 
     // Replace the whole list (used by "clear history" and "restore backup").
     async setHistory(list) {
+      const epoch = session;
       saveLocal('history', list);
       saveLocal('pendingGames', []);
       try {
         await request('PUT', 'history', list);
         setPending('history', false);
       } catch {
-        setPending('history', true);
+        if (!guest && session === epoch) setPending('history', true);
       }
       onChange();
       return list;

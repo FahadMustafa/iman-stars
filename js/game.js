@@ -3,33 +3,59 @@
 
 const AVATARS = ['🦁', '🐪', '🐎', '🦅', '🐢', '🐬', '🌙', '⭐', '🌴', '📘', '🕌', '🌸', '🦋', '🐝', '🍉', '🚀', '🐧', '🦒',
   '🦊', '🐼', '🦉', '🐳', '🌵', '🍀', '🦜', '🐞', '🌻', '🐨', '🐯', '🦄'];
-const ROUND_ORDER = ['mcq', 'tf', 'who', 'order', 'lightning', 'buzz', 'board', 'wager']; // wager is always the final round
-const ROUND_ICONS = { mcq: '❓', tf: '⚖️', who: '🕵️', order: '🔢', lightning: '⚡', buzz: '🛎️', board: '🧩', wager: '🎲' };
+const ROUND_ORDER = ['mcq', 'tf', 'who', 'order', 'lightning', 'buzz', 'board', 'challenge']; // the Final Challenge is always last
 const POINTS = { mcq: 10, tf: 10, who: [15, 10, 5], order: 15, orderPartial: 5, steal: 5, streak: 5, lightning: 5, buzz: 10, buzzWrong: 5, car: 10 };
 const SECONDS = { 1: 35, 2: 25, 3: 20 };
 const EXTRA_SECONDS = { who: 15, order: 15 };
 const LIGHTNING_SECONDS = { 1: 45, 2: 40, 3: 35 };
 const LIGHTNING_MAX = 15;
+const RELAXED_LIGHTNING = 5; // untimed statements per player at the relaxed pace
+const PACES = ['relaxed', 'standard', 'fast'];
+// Answer windows in seconds for a pace, or null when there is no deadline. Head starts (BUZZ.lockMs) never change.
+function paceSeconds(kind, level, pace = S.game?.pace || S.settings.pace) {
+  const base = { question: SECONDS[level], who: SECONDS[level] + EXTRA_SECONDS.who, order: SECONDS[level] + EXTRA_SECONDS.order,
+    lightning: LIGHTNING_SECONDS[level], buzzWait: BUZZ.waitSec, buzzAnswer: BUZZ.answerSec, buzzRetry: BUZZ.retrySec }[kind];
+  if (pace === 'relaxed') return null;
+  return pace === 'fast' ? Math.ceil(base * 0.75) : base;
+}
 const BUZZ = { lockMs: { 1: 0, 2: 1500, 3: 3000 }, answerSec: 8, waitSec: 25, retrySec: 15 };
 const GOLDEN_CHANCE = 0.12;
 const MAX_PLAYERS = 6;
 const RECENT_GAMES = 2; // questions from this many previous games are not asked again
 const OPTION_SHAPES = ['◆', '●', '▲', '■'];
-const QUICK_GAME = { rounds: ['mcq', 'buzz', 'lightning', 'wager'], perRound: 1 };
+const QUICK_GAME = { rounds: ['mcq', 'buzz', 'lightning', 'challenge'], perRound: 1 };
+// Final Challenge tiers: how many choices the player sees and what a right answer earns. Nobody loses points.
+const CHALLENGE_TIERS = { my: { choices: 2, points: 10 }, up: { choices: 3, points: 20 }, super: { choices: 4, points: 30 } };
 const FLAG_REASONS = ['easy', 'hard', 'wrong', 'unclear', 'translation', 'source', 'other'];
 const FLAG_ICONS = { easy: '😴', hard: '🧗', wrong: '❌', unclear: '🤔', translation: '🔤', source: '📖', other: '💬' };
 const DEFAULT_SETTINGS = {
-  v: 2,
+  v: 3,
   uiLang: 'ar',
   sound: true,
   vibrate: true,
-  timer: true,
+  pace: 'standard',
   readAloud: true,
   surprises: true,
   perRound: 2,
-  verifiedOnly: true,
-  rounds: ['mcq', 'who', 'order', 'lightning', 'buzz', 'board', 'wager'],
+  verifiedOnly: false,
+  rounds: ['mcq', 'who', 'order', 'lightning', 'buzz', 'board', 'challenge'],
 };
+
+// Brings saved or imported settings up to date without switching back on rounds the family turned off.
+function migrateSettings(saved = {}) {
+  const out = { ...saved };
+  if (Array.isArray(out.rounds)) {
+    let rounds = out.rounds.map((r) => (r === 'wager' ? 'challenge' : r));
+    if (!out.v || out.v < 2) rounds = [...rounds, 'order', 'lightning', 'buzz']; // rounds added in v2
+    out.rounds = ROUND_ORDER.filter((r) => rounds.includes(r));
+    if (!out.rounds.length) delete out.rounds;
+  }
+  // v3 had a timer on/off switch: off becomes relaxed, on or missing becomes standard.
+  if (!PACES.includes(out.pace)) out.pace = out.timer === false ? 'relaxed' : 'standard';
+  delete out.timer;
+  out.v = DEFAULT_SETTINGS.v;
+  return out;
+}
 
 const S = {
   screen: 'loading',
@@ -88,6 +114,14 @@ function formatDate(iso) {
   return hijri ? `${greg} · ${hijri}` : greg;
 }
 
+// Guests start with two editable nicknames: a beginner and an adult.
+function guestPlayers(lang) {
+  return [
+    { id: uid(), name: tr(lang, 'guestKid'), avatar: AVATARS[0], level: 1, lang },
+    { id: uid(), name: tr(lang, 'guestAdult'), avatar: AVATARS[1], level: 3, lang },
+  ];
+}
+
 function defaultPlayers(lang) {
   const names = lang === 'ar' ? ['بابا', 'ماما', 'اللاعب ٣', 'اللاعب ٤'] : ['Dad', 'Mum', 'Player 3', 'Player 4'];
   const levels = [3, 3, 2, 1];
@@ -109,15 +143,18 @@ function normCode(code) {
 const MIN_CODE = 8;
 const sameCode = (a, b) => !!a && !!b && normCode(a) === normCode(b);
 
-// Only if they want ideas: two friendly words and a number, e.g. "golden-palm-47".
-const CODE_IDEAS = {
-  en: [['golden', 'happy', 'brave', 'shining', 'clever', 'gentle', 'mighty', 'kind'], ['palm', 'falcon', 'moon', 'camel', 'lantern', 'dates', 'garden', 'stars']],
-  ar: [['نخلة', 'صقر', 'قمر', 'نجمة', 'فانوس', 'بستان', 'هلال', 'غيمة'], ['ذهبية', 'سعيدة', 'شجاعة', 'لامعة', 'ذكية', 'لطيفة', 'عالية', 'كريمة']],
-};
-function suggestCode(lang) {
-  const [a, b] = CODE_IDEAS[lang] || CODE_IDEAS.en;
-  const r = crypto.getRandomValues(new Uint32Array(3));
-  return `${a[r[0] % a.length]}-${b[r[1] % b.length]}-${10 + (r[2] % 90)}`;
+// The default code: 18 random characters from 31 easy-to-read ones (no 0/o, 1/l/i), ~89 bits,
+// grouped like "k7m-q2x-…". Older, shorter codes keep working; they're just easier to guess.
+const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
+const STRONG_CODE = 16;
+function suggestCode() {
+  const out = [];
+  while (out.length < 18) {
+    for (const b of crypto.getRandomValues(new Uint8Array(32))) {
+      if (b < 248 && out.length < 18) out.push(CODE_CHARS[b % 31]); // 248 = 8×31, no modulo bias
+    }
+  }
+  return out.join('').match(/.{3}/g).join('-');
 }
 
 const joinLink = (code) => `${location.origin}${location.pathname}#join=${encodeURIComponent(code)}`;
@@ -137,9 +174,10 @@ function applyLevelOverrides() {
   for (const q of QUESTIONS) q.level = S.review.levels[q.id] ?? q.baseLevel;
 }
 
-function isUsable(q, allowUnverified) {
+function isUsable(q) {
   if (S.review.flags[q.id] || S.review.retired[q.id]) return false;
-  if (allowUnverified || !S.settings.verifiedOnly) return true;
+  if (PUBLISHER.release && !publisherIds.has(q.id)) return false;
+  if (!S.settings.verifiedOnly) return true;
   return !!S.review.verified[q.id];
 }
 
@@ -150,10 +188,11 @@ const questionText = (q, lang) => (q.type === 'who' ? q.clues[lang].join(' / ') 
 
 // ---------- persistence ----------
 
-let saveTimer = null;
 function saveProfiles() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => Storage.save('profiles', { players: S.players, settings: S.settings }), 300);
+  if (!S.players.length || ['welcome','about','familyChoice','familyJoin','familyNew'].includes(S.screen)) return;
+  if (S.screen === 'players' && !validRoster()) return;
+  if (S.screen === 'portraits') return;
+  Storage.save('profiles', { players: S.players, settings: S.settings });
 }
 
 function saveReview() {
@@ -173,10 +212,16 @@ if ('speechSynthesis' in window) {
 const voiceFor = (lang) => voices.find((v) => v.lang.toLowerCase().startsWith(lang));
 const canSpeak = (lang) => S.settings.readAloud && 'speechSynthesis' in window && !!voiceFor(lang);
 
-function speak(text, lang) {
-  if (!canSpeak(lang)) return;
+function speak(text, lang, onDone) {
+  if (!canSpeak(lang)) return onDone?.();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
+  if (onDone) {
+    let done = false;
+    const finish = () => { if (!done) { done = true; onDone(); } };
+    u.onend = u.onerror = finish;
+    setTimeout(finish, 30000); // some voices never fire onend
+  }
   u.voice = voiceFor(lang);
   u.lang = u.voice.lang;
   u.rate = 0.9;
@@ -195,6 +240,8 @@ let timer = null; // { end, total, lastTick, onEnd, pausedLeft }
 function startTimer(seconds, onEnd = () => answer(null)) {
   stopTimer();
   timer = { end: Date.now() + seconds * 1000, total: seconds * 1000, lastTick: null, onEnd };
+  if (S.flagging) pauseTimer();
+  if (typeof checkpoint === 'function') checkpoint();
   timerInterval = setInterval(tickTimer, 100);
   tickTimer();
 }
@@ -258,9 +305,13 @@ function clearLater() {
 }
 
 function go(screen) {
+  S.codeShown = false; // a revealed family code hides again on navigation
   stopTimer();
   stopSpeaking();
   clearLater();
+  if (S.flagging) closeFlag();
+  FX.hideToast();
+  FX.clearParticles();
   S.screen = screen;
   render();
   window.scrollTo(0, 0);
@@ -271,13 +322,28 @@ function render() {
   document.documentElement.lang = lang;
   document.documentElement.dir = dirOf(lang);
   document.title = t('title');
+  const changed = lastScreen !== S.screen;
+  const current = document.activeElement;
+  const controls = 'button, input, select, [tabindex="0"]';
+  const index = !changed && app.contains(current) ? [...app.querySelectorAll(controls)].indexOf(current) : -1;
+  document.body.dataset.screen = S.screen;
+  assignColours(S.players);
   app.innerHTML = (VIEWS[S.screen] || VIEWS.loading)();
   // Only animate the screen in when it changes, not on every re-render.
   const main = app.querySelector('.screen');
-  if (main && lastScreen !== S.screen) main.classList.add('enter');
+  if (main && changed) {
+    main.classList.add('enter');
+    const heading = main.querySelector('h1,h2') || main;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  } else if (index >= 0) {
+    const next = app.querySelectorAll(controls)[index];
+    if (next && next.dataset.action === current.dataset.action) next.focus({ preventScroll: true });
+  }
   lastScreen = S.screen;
   FX.afterRender();
   AFTER_RENDER[S.screen]?.();
+  checkpoint();
 }
 
 // ---------- question picking ----------
@@ -292,34 +358,31 @@ function lastAskedIndex() {
 }
 
 // A question is never repeated within a game, and questions from the last RECENT_GAMES games are skipped.
-function makePicker(allowUnverified) {
+function makePicker() {
   const last = lastAskedIndex();
   const age = (q) => last[q.id] ?? -1; // -1 = never asked
   const recentFrom = S.history.length - RECENT_GAMES;
   const used = new Set();
   const picker = { used, shortage: false };
 
-  // strict: only this exact level (and category), no fallback — returns null if nothing fits.
+  // Optional probes for board tiles and shared categories may fail without cancelling a round.
   // fresh: never reuse a question from the recent games.
-  picker.pick = (types, level, { cat = null, strict = false, fresh = false } = {}) => {
-    const levelOrder = strict ? [level] : { 1: [1, 2, 3], 2: [2, 1, 3], 3: [3, 2, 1] }[level];
-    for (const l of levelOrder) {
-      const pool = QUESTIONS.filter((q) => types.includes(q.type) && q.level === l && (!cat || q.cat === cat) &&
-        !used.has(q.id) && isUsable(q, allowUnverified));
-      if (!pool.length) continue;
-      // Skip recent questions; if only recent ones are left, reuse the longest-unseen.
-      const notRecent = pool.filter((q) => age(q) < recentFrom);
-      if (fresh && !notRecent.length) continue;
-      const candidates = notRecent.length ? notRecent : pool;
-      const oldest = Math.min(...candidates.map(age));
-      const choices = candidates.filter((q) => age(q) === oldest);
-      const q = choices[Math.floor(Math.random() * choices.length)];
-      used.add(q.id);
-      if (l !== level) picker.shortage = true;
-      return q.id;
+  picker.pick = (types, level, { cat = null, probe = false, fresh = false } = {}) => {
+    const pool = QUESTIONS.filter((q) => types.includes(q.type) && q.level === level && (!cat || q.cat === cat) &&
+      !used.has(q.id) && isUsable(q));
+    if (!pool.length) {
+      if (!probe) picker.shortage = true;
+      return null;
     }
-    if (!strict) picker.shortage = true;
-    return null;
+    // Skip recent questions; if only recent ones are left, reuse the longest-unseen.
+    const notRecent = pool.filter((q) => age(q) < recentFrom);
+    if (fresh && !notRecent.length) return null;
+    const candidates = notRecent.length ? notRecent : pool;
+    const oldest = Math.min(...candidates.map(age));
+    const choices = candidates.filter((q) => age(q) === oldest);
+    const q = choices[Math.floor(Math.random() * choices.length)];
+    used.add(q.id);
+    return q.id;
   };
   picker.release = (id) => used.delete(id);
   return picker;
@@ -327,12 +390,14 @@ function makePicker(allowUnverified) {
 
 // ---------- game setup ----------
 
-const newStats = () => ({ steals: 0, bestStreak: 0, golden: 0, lightning: 0, buzzWins: 0, orderPerfect: 0, brave: 0, allIn: 0, cats: {} });
+const newStats = () => ({ steals: 0, bestStreak: 0, golden: 0, lightning: 0, buzzWins: 0, orderPerfect: 0, brave: 0, topTier: 0, cats: {} });
 
 function freshGame(mode, rounds, picker) {
   const perPlayer = (v) => Object.fromEntries(S.players.map((p) => [p.id, typeof v === 'function' ? v() : v]));
   return {
     mode,
+    id: uid() + uid(),
+    pace: S.settings.pace,
     rounds,
     picker,
     r: 0,
@@ -342,17 +407,16 @@ function freshGame(mode, rounds, picker) {
     correct: perPlayer(0),
     answered: perPlayer(0),
     streak: perPlayer(0),
-    bets: perPlayer(0),
     stats: perPlayer(newStats),
-    jokers: perPlayer(() => ({ fifty: true, double: true, shield: false })),
+    jokers: perPlayer(() => ({ fifty: true, double: true })),
     startedAt: Date.now(),
     saved: false,
   };
 }
 
 // Builds the rounds. Returns null if verified-only mode can't fill every turn at the right level.
-function buildGame(allowUnverified, preset) {
-  const picker = makePicker(allowUnverified);
+function buildGame(preset) {
+  const picker = makePicker();
   const perRound = preset?.perRound ?? S.settings.perRound;
   const surprises = S.settings.surprises;
 
@@ -367,7 +431,7 @@ function buildGame(allowUnverified, preset) {
         let col = cols.find((c) => c.cat === cat);
         if (!col && cols.length >= target) continue;
         const tiles = col ? col.tiles : [1, 2, 3].map((level) => ({ level, qid: null, used: false }));
-        tiles.forEach((tile) => { tile.qid ||= picker.pick(['mcq', 'tf'], tile.level, { cat, strict: true, fresh }); });
+        tiles.forEach((tile) => { tile.qid ||= picker.pick(['mcq', 'tf'], tile.level, { cat, probe: true, fresh }); });
         if (col) continue;
         if (tiles.filter((tile) => tile.qid).length >= 2) cols.push({ cat, tiles });
         else tiles.forEach((tile) => tile.qid && picker.release(tile.qid));
@@ -378,17 +442,19 @@ function buildGame(allowUnverified, preset) {
     return { cols };
   }
 
-  // Final wager: one category where every player gets a question at their own level.
-  function buildWager(order) {
+  // Final Challenge: one shared category with an unused mcq at every player's level.
+  // If no category can serve the whole family, each player gets a question from any category (labelled mixed).
+  function buildChallenge(order) {
     const cats = shuffle([...new Set(QUESTIONS.map((q) => q.cat))]);
     for (const fresh of [true, false]) {
       for (const cat of cats) {
-        const qids = order.map((p) => picker.pick(['mcq'], p.level, { cat, strict: true, fresh }));
+        const qids = order.map((p) => picker.pick(['mcq'], p.level, { cat, probe: true, fresh }));
         if (qids.every(Boolean)) return { cat, turns: order.map((p, i) => ({ pid: p.id, qid: qids[i] })) };
         qids.forEach((id) => id && picker.release(id));
       }
     }
-    return null;
+    const turns = order.map((p) => ({ pid: p.id, qid: picker.pick(['mcq'], p.level) })).filter((x) => x.qid);
+    return { cat: 'mixed', turns };
   }
 
   const n = S.players.length;
@@ -397,10 +463,7 @@ function buildGame(allowUnverified, preset) {
   const rounds = enabled.map((type, r) => {
     // Rotate who goes first each round.
     const order = S.players.map((_, i) => S.players[(i + r) % n]);
-    if (type === 'wager') {
-      const wager = buildWager(order);
-      return wager ? { type, ...wager } : { type, turns: [] };
-    }
+    if (type === 'challenge') return { type, ...buildChallenge(order) };
     if (type === 'board') {
       const turns = [];
       const board = buildBoard(n * perRound);
@@ -410,7 +473,7 @@ function buildGame(allowUnverified, preset) {
     }
     if (type === 'lightning') {
       // Statements are picked one at a time during the turn, so only answered ones are used up.
-      const any = QUESTIONS.some((q) => q.type === 'tf' && isUsable(q, allowUnverified));
+      const any = order.every(p => QUESTIONS.some(q => q.type === 'tf' && q.level === p.level && isUsable(q)));
       return { type, turns: any ? order.map((p) => ({ pid: p.id, qids: [] })) : [] };
     }
     if (type === 'buzz') {
@@ -434,31 +497,23 @@ function buildGame(allowUnverified, preset) {
     return { type, turns };
   }).filter((r) => r.turns.length);
 
-  const strict = S.settings.verifiedOnly && !allowUnverified;
-  if (!rounds.length || (strict && picker.shortage)) return null;
+  if (!rounds.length || picker.shortage || rounds.length !== enabled.length) return null;
   return freshGame(preset ? 'quick' : 'full', rounds, picker);
 }
 
 // Board points depend on the tile's level compared with the player's: own level 20, each level harder +10, easier −10.
 const tilePoints = (tileLevel, playerLevel) => Math.max(5, 20 + 10 * (tileLevel - playerLevel));
-const maxBet = (pid) => Math.max(S.game.scores[pid], 20);
 
-function startGame(allowUnverified = false, preset = S.lastPreset) {
+function startGame(preset = S.lastPreset) {
   S.lastPreset = preset;
-  S.lastAllowUnverified = allowUnverified;
-  const game = buildGame(allowUnverified, preset);
+  const game = buildGame(preset);
   if (!game) return go('notEnough');
   S.game = game;
   startRound();
 }
 
-// Wager rounds start with everyone betting half of what they can.
 function startRound() {
-  const g = S.game;
-  if (curRound().type === 'wager') {
-    for (const p of S.players) g.bets[p.id] = Math.floor(maxBet(p.id) / 2 / 5) * 5;
-  }
-  go('roundIntro');
+  go(['buzz', 'challenge'].includes(curRound().type) ? 'roundIntro' : 'pass');
 }
 
 const curRound = () => S.game.rounds[S.game.r];
@@ -498,7 +553,7 @@ function isCorrect(q, value) {
   return Number(value) === q.answer;
 }
 
-// ---------- the main question flow (mcq, tf, who, order, board, wager) ----------
+// ---------- the main question flow (mcq, tf, who, order, board, challenge) ----------
 
 function beginQuestion(stealerId) {
   const turn = curTurn();
@@ -509,14 +564,25 @@ function beginQuestion(stealerId) {
     turn.stealer = stealerId;
   } else {
     turn.order = q.type === 'tf' ? null : shuffle((q.options?.ar || q.items.ar).map((_, i) => i));
+    // Final Challenge: the right answer plus enough wrong ones for the chosen tier, shuffled once.
+    if (turn.tier) {
+      const wrong = turn.order.filter((i) => i !== q.answer).slice(0, CHALLENGE_TIERS[turn.tier].choices - 1);
+      turn.order = shuffle([q.answer, ...wrong]);
+    }
     turn.cluesShown = 1;
     turn.eliminated = [];
     turn.picked = [];
   }
   go('question');
   if (turn.golden && !stealerId) Sound.golden();
-  const p = playerById(turn.pid);
-  if (!stealerId && S.settings.timer) startTimer(SECONDS[p.level] + (EXTRA_SECONDS[q.type] || 0));
+  if (!stealerId && !turn.speaking) startDeadline(turn);
+}
+
+// Beginners hear the question first; their clock starts once speech ends, fails or is cancelled.
+function startDeadline(turn) {
+  const q = byId[turn.qid];
+  const sec = paceSeconds(q.type in EXTRA_SECONDS ? q.type : 'question', playerById(turn.pid).level);
+  if (sec && S.screen === 'question' && !turn.locked && curTurn() === turn) startTimer(sec);
 }
 
 function answer(value) {
@@ -545,15 +611,13 @@ function answer(value) {
     countCat(pid, q, correct);
     turn.result = { value, correct, timeout: value === null };
 
-    if (roundType === 'wager') {
-      // Win the bet or lose it (scores never go below zero). A shield from the wheel saves you once.
-      const bet = g.bets[pid];
-      const shielded = !correct && g.jokers[pid].shield && bet > 0;
+    if (roundType === 'challenge') {
+      // The chosen tier's points once on a right answer, nothing lost otherwise. No multipliers or streak bonus.
+      const points = correct ? CHALLENGE_TIERS[turn.tier].points : 0;
       if (correct) g.correct[pid]++;
-      if (correct && bet >= maxBet(pid) && bet > 0) g.stats[pid].allIn++;
-      if (shielded) g.jokers[pid].shield = false;
-      award(pid, correct ? bet : shielded ? 0 : -bet);
-      turn.earned = { points: bet, bonus: 0, shielded };
+      if (correct && turn.tier === 'super') g.stats[pid].topTier++;
+      award(pid, points);
+      turn.earned = { points, bonus: 0 };
     } else {
       const mult = (turn.double ? 2 : 1) * (turn.golden ? 2 : 1);
       let points = 0;
@@ -574,7 +638,7 @@ function answer(value) {
       turn.earned = { points, bonus, partial: !correct && points > 0 };
       if (!correct && value !== null && q.type !== 'tf' && q.type !== 'order') turn.eliminated.push(Number(value));
     }
-    const canSteal = !correct && !['tf', 'order'].includes(q.type) && roundType !== 'wager' && S.players.length > 1;
+    const canSteal = !correct && !['tf', 'order'].includes(q.type) && roundType !== 'challenge' && S.players.length > 1;
     if (canSteal) next = 'stealOffer';
   }
 
@@ -590,7 +654,7 @@ function answer(value) {
     Sound.wrong();
     FX.vibrate([60, 40, 60]);
   }
-  after(correct ? 1100 : 1500, () => go(next));
+  after(FX.reduced ? 0 : correct ? 460 : 700, () => go(next));
 }
 
 function afterQuestionRender() {
@@ -599,7 +663,12 @@ function afterQuestionRender() {
   // Read the question automatically for the youngest players.
   if (p.level === 1 && !turn.spoken && !turn.reveal) {
     turn.spoken = true;
-    readQuestion();
+    turn.speaking = !turn.stealer && canSpeak(p.lang);
+    readQuestion(() => {
+      if (!turn.speaking) return;
+      turn.speaking = false;
+      startDeadline(turn);
+    });
   }
 }
 
@@ -611,11 +680,11 @@ function questionSpeech(q, lang, turn) {
   return `${intro}. ${options.join('، ')}`;
 }
 
-function readQuestion() {
+function readQuestion(onDone) {
   const turn = curTurn();
   const q = byId[turn.qid];
   const lang = playerById(turn.stealer || turn.pid).lang;
-  speak(questionSpeech(q, lang, turn), lang);
+  speak(questionSpeech(q, lang, turn), lang, onDone);
 }
 
 function nextTurn() {
@@ -642,12 +711,14 @@ function startLightning() {
   Object.assign(turn, { log: [], right: 0, wrong: 0, run: 0, done: false, flash: null });
   if (!nextLightning()) return;
   go('lightning');
-  startTimer(LIGHTNING_SECONDS[p.level], endLightning);
+  const sec = paceSeconds('lightning', p.level);
+  if (sec) startTimer(sec, endLightning);
 }
 
 function nextLightning() {
   const turn = curTurn();
-  const qid = turn.log.length < LIGHTNING_MAX ? S.game.picker.pick(['tf'], playerById(turn.pid).level) : null;
+  const max = paceSeconds('lightning', 1) ? LIGHTNING_MAX : RELAXED_LIGHTNING;
+  const qid = turn.log.length < max ? S.game.picker.pick(['tf'], playerById(turn.pid).level) : null;
   if (!qid) {
     endLightning();
     return false;
@@ -716,7 +787,12 @@ function startBuzz() {
     start: Date.now(),
   });
   go('buzz');
-  startTimer(BUZZ.waitSec, () => buzzReveal());
+  buzzClock('buzzWait', () => buzzReveal());
+}
+
+function buzzClock(kind, onEnd) {
+  const sec = paceSeconds(kind, 1);
+  if (sec) startTimer(sec, onEnd);
 }
 
 const buzzLockLeft = (turn, p) => (turn.unlocked ? 0 : Math.max(0, turn.start + BUZZ.lockMs[p.level] - Date.now()));
@@ -725,11 +801,30 @@ function buzz(pid) {
   const turn = curTurn();
   const p = playerById(pid);
   if (turn.buzzed || turn.result || turn.out.includes(pid) || buzzLockLeft(turn, p) > 0) return;
+  stopTimer();
   turn.buzzed = pid;
+  turn.untimed = false;
   Sound.buzz();
   FX.vibrate([40]);
   render();
-  startTimer(BUZZ.answerSec, () => buzzAnswer(null));
+  // Reset scroll and move focus before the answer clock; only time answers that all fit on screen.
+  window.scrollTo(0, 0);
+  buzzNeedsScroll();
+  app.querySelector('[data-action="buzzAnswer"]:not(:disabled)')?.focus({ preventScroll: true });
+  if (!turn.untimed) buzzClock('buzzAnswer', () => buzzAnswer(null));
+}
+
+// Recheck after rotation, a text resize or restoring to a shorter screen.
+function buzzNeedsScroll() {
+  if (S.screen !== 'buzz') return false;
+  const turn = curTurn();
+  if (!turn.buzzed || turn.result || turn.untimed) return !!turn.untimed;
+  const choices = [...app.querySelectorAll('.buzz-options [data-action="buzzAnswer"]:not(:disabled)')];
+  if (!choices.some(button => button.getBoundingClientRect().bottom + window.scrollY > window.innerHeight)) return false;
+  stopTimer();
+  turn.untimed = true;
+  render();
+  return true;
 }
 
 function buzzAnswer(value) {
@@ -738,6 +833,7 @@ function buzzAnswer(value) {
   const pid = turn.buzzed;
   if (!pid || turn.result) return;
   const q = byId[turn.qid];
+  if (value !== null && turn.eliminated.includes(Number(value))) return;
   const correct = value !== null && Number(value) === q.answer;
   stopTimer();
   g.answered[pid]++;
@@ -757,6 +853,7 @@ function buzzAnswer(value) {
   turn.out.push(pid);
   if (value !== null) turn.eliminated.push(Number(value));
   turn.buzzed = null;
+  turn.untimed = false;
   turn.unlocked = true;
   Sound.wrong();
   FX.vibrate([60, 40, 60]);
@@ -765,7 +862,7 @@ function buzzAnswer(value) {
   if (!left.length || optionsLeft.length <= 1) return buzzReveal();
   turn.wrongFlash = pid;
   render();
-  startTimer(BUZZ.retrySec, () => buzzReveal());
+  buzzClock('buzzRetry', () => buzzReveal());
 }
 
 function buzzReveal() {
@@ -776,73 +873,65 @@ function buzzReveal() {
   render();
 }
 
-// ---------- comeback wheel: the last-place player spins after each round ----------
+// ---------- mystery stars: the last-place player picks one of three stars after a round ----------
 
-const WHEEL = [
+const STAR_PRIZES = [
   { id: 'p5', points: 5 },
-  { id: 'fifty' },
   { id: 'p10', points: 10 },
-  { id: 'shield' },
   { id: 'p15', points: 15 },
-  { id: 'double' },
   { id: 'p20', points: 20 },
+  { id: 'refill' },
   { id: 'everyone', points: 5 },
 ];
-const WHEEL_ICONS = { p5: '+5', p10: '+10', p15: '+15', p20: '+20', fifty: '50:50', double: '×2', shield: '🛡️', everyone: '🎁' };
 
-function wheelPlayer() {
+// Last place, with a fair random pick among ties.
+function trailingPlayer() {
   const g = S.game;
   const low = Math.min(...S.players.map((p) => g.scores[p.id]));
   const lowest = S.players.filter((p) => g.scores[p.id] === low);
   return lowest[Math.floor(Math.random() * lowest.length)];
 }
 
-function spinWheel() {
+// A lifeline refill only counts if one is spent and a later round can still use 50:50 or ×2.
+function refillUseful(pid) {
   const g = S.game;
-  const w = g.wheel;
-  if (w.spinning || w.result != null) return;
-  w.index = Math.floor(Math.random() * WHEEL.length);
-  w.spinning = true;
-  const slice = 360 / WHEEL.length;
-  w.angle = 360 * 6 + (360 - w.index * slice) - slice / 2 + (Math.random() - 0.5) * slice * 0.6;
-  const el = document.getElementById('wheel');
-  if (el) el.style.transform = `rotate(${w.angle}deg)`;
-  // Ticks that slow down with the wheel.
-  let delay = 40;
-  let elapsed = 0;
-  const tick = () => {
-    if (elapsed > 4200) return;
-    Sound.wheelTick();
-    elapsed += delay;
-    delay *= 1.09;
-    after(delay, tick);
-  };
-  tick();
-  after(4600, () => {
-    w.spinning = false;
-    w.result = WHEEL[w.index];
-    applyWheel(w.pid, w.result);
-    Sound.reward();
-    FX.vibrate([30, 30, 30]);
-    render();
-    FX.burstFrom(document.getElementById('wheelResult'));
-  });
+  const spent = !g.jokers[pid].fifty || !g.jokers[pid].double;
+  const later = g.rounds.slice(g.r + 1).some((r) => ['mcq', 'tf', 'who', 'order', 'board'].includes(r.type));
+  return spent && later;
 }
 
-function applyWheel(pid, prize) {
+// Prizes are fixed before anyone touches a star, so rerenders and repeat taps can't change them.
+function openStars() {
+  const pid = trailingPlayer().id;
+  const prizes = shuffle([...STAR_PRIZES]).slice(0, 3)
+    .map((prize) => (prize.id === 'refill' && !refillUseful(pid) ? STAR_PRIZES[0] : prize));
+  S.game.stars = { pid, prizes, picked: null };
+  go('stars');
+}
+
+function pickStar(i) {
+  const st = S.game.stars;
+  if (!st || st.picked != null || !st.prizes[i]) return;
+  st.picked = i;
+  applyStar(st.pid, st.prizes[i]);
+  Sound.reward();
+  FX.vibrate([30, 30, 30]);
+  render();
+  FX.burstFrom(document.getElementById('starResult'));
+}
+
+function applyStar(pid, prize) {
   const g = S.game;
   if (prize.id === 'everyone') S.players.forEach((p) => award(p.id, prize.points));
   else if (prize.points) award(pid, prize.points);
-  else if (prize.id === 'fifty') g.jokers[pid].fifty = true;
-  else if (prize.id === 'double') g.jokers[pid].double = true;
-  else if (prize.id === 'shield') g.jokers[pid].shield = true;
+  else if (prize.id === 'refill') Object.assign(g.jokers[pid], { fifty: true, double: true });
 }
 
 // ---------- car mode: one person reads, everyone shouts the answer ----------
 
 function startCar() {
-  const g = freshGame('car', [], makePicker(true));
-  g.car = { level: S.carSetup.level, asked: [], n: 0 };
+  const g = freshGame('car', [], makePicker());
+  g.car = { level: S.carSetup.level, asked: [], outcomes: [], n: 0 };
   S.game = g;
   nextCarQuestion();
 }
@@ -854,7 +943,11 @@ function nextCarQuestion() {
   const level = c.level === 'auto' ? levels[c.n % levels.length] : Number(c.level);
   const qid = g.picker.pick(['mcq', 'tf', 'who', 'order'], level);
   c.n++;
-  if (!qid) return go('final');
+  if (!qid) {
+    if (c.asked.length) return go('final');
+    S.game = null;
+    return FX.toast(t('noPool'));
+  }
   c.asked.push(qid);
   const q = byId[qid];
   const order = q.type === 'tf' ? [] : shuffle((q.options?.ar || q.items.ar).map((_, i) => i));
@@ -866,6 +959,7 @@ function carAward() {
   const g = S.game;
   const c = g.car.cur;
   const q = byId[c.qid];
+  (g.car.outcomes ||= []).push(outcome(q.id, c.got.length ? 'correct' : 'miss'));
   for (const p of S.players) {
     const got = c.got.includes(p.id);
     g.answered[p.id]++;
@@ -907,9 +1001,13 @@ async function saveFinishedGame() {
   const before = Object.fromEntries(result.map((p) => [p.name.trim(), Badges.forPlayer(p.name.trim(), S.history)]));
   const record = {
     mode: g.mode,
+    id: g.id,
+    outcomeVersion: 1,
+    outcomes: gameOutcomes(g).map(o => ({ ...o, player: o.player < 0 ? -1 : result.findIndex(p => p.id === S.players[o.player].id) })),
     players: result.map((p) => ({
       name: p.name.trim(),
       avatar: p.avatar,
+      colour: p.colour,
       level: p.level,
       score: p.score,
       correct: g.correct[p.id],
@@ -921,7 +1019,10 @@ async function saveFinishedGame() {
     perRound: S.settings.perRound,
     durationSec: Math.round((Date.now() - g.startedAt) / 1000),
   };
-  S.history = await Storage.addGame(record);
+  const epoch = Storage.session;
+  const history = await Storage.addGame(record);
+  if (epoch !== Storage.session) return;
+  S.history = history;
   // What each player unlocked in this game.
   g.unlocked = result.map((p) => {
     const name = p.name.trim();
@@ -936,12 +1037,14 @@ async function saveFinishedGame() {
 }
 
 function standings() {
-  const map = {};
+  const map = Object.create(null);
   for (const game of S.history) {
+    if (game.mode === 'learn' || game.mode === 'practice') continue;
     const winners = game.winners || [];
     for (const p of game.players || []) {
       const s = (map[p.name] ||= { name: p.name, avatar: p.avatar, games: 0, wins: 0, points: 0, best: 0, correct: 0, answered: 0 });
       s.avatar = p.avatar;
+      s.colour = p.colour;
       s.games++;
       s.points += p.score;
       s.best = Math.max(s.best, p.score);
@@ -963,10 +1066,11 @@ function currentPlayerName() {
   return p ? p.name.trim() : '';
 }
 
-function openFlag(qid) {
+function openFlag(qid, displayLang) {
   const existing = S.review.flags[qid];
   S.flagging = {
     qid,
+    lang: displayLang || S.settings.uiLang,
     reasons: existing ? [...existing.reasons] : [],
     note: existing?.note || '',
     existed: !!existing,
@@ -987,6 +1091,7 @@ function saveFlag() {
   const prev = S.review.flags[f.qid];
   S.review.flags[f.qid] = {
     at: prev?.at || new Date().toISOString(),
+    lang: f.lang,
     reasons: f.reasons,
     note: f.note.trim(),
     by: prev?.by || currentPlayerName(),
@@ -1015,21 +1120,16 @@ function refreshFlagButtons() {
   });
 }
 
-// A plain-text list of flagged questions, ready to paste into a message (or to Claude) for fixing.
+// Deliberately omit notes, family credentials, names and history.
+function correction(f) {
+  const q = byId[f.qid];
+  return JSON.stringify({
+    id: q.id, revision: revisionOf(q), language: f.lang === 'en' ? 'en' : 'ar',
+    reasons: FLAG_REASONS.filter(r => f.reasons.includes(r)),
+  });
+}
+
 function flagReport() {
-  const lines = [`Iman Stars — ${Object.keys(S.review.flags).length} flagged questions (${new Date().toISOString().slice(0, 10)})`, ''];
-  for (const [id, f] of Object.entries(S.review.flags)) {
-    const q = byId[id];
-    if (!q) continue;
-    const reasons = f.reasons.map((r) => tr('en', `flag_${r}`)).join(', ') || '—';
-    lines.push(`[${id}] level ${q.level}${q.level !== q.baseLevel ? ` (was ${q.baseLevel})` : ''} · ${q.type} · ${q.cat}`);
-    lines.push(`Reasons: ${reasons}${f.note ? ` — Note: "${f.note}"` : ''}${f.by ? ` — by ${f.by}` : ''}`);
-    lines.push(`Q (en): ${questionText(q, 'en')}`);
-    lines.push(`Q (ar): ${questionText(q, 'ar')}`);
-    lines.push(`Answer: ${answerText(q, 'en')} / ${answerText(q, 'ar')}`);
-    if (q.options && q.type !== 'tf') lines.push(`Options: ${q.options.en.join(' | ')}`);
-    lines.push(`Source: ${q.source.en}`);
-    lines.push('');
-  }
-  return lines.join('\n');
+  return Object.entries(S.review.flags).filter(([qid]) => Object.hasOwn(byId,qid))
+    .map(([qid,f]) => correction({ ...f, qid })).join('\n');
 }

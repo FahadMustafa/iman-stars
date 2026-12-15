@@ -66,7 +66,6 @@ const Sound = (() => {
       [1047, 1319, 1568, 2093, 1568, 2093].forEach((f, i) => tone(f, i * 0.07, 0.9, 0.08));
     }),
     buzz: () => play(() => { tone(988, 0, 0.3, 0.16); tone(1319, 0.08, 0.5, 0.16); }),
-    wheelTick: () => play(() => tone(1500, 0, 0.06, 0.05)),
     reward: () => play(() => { tone(784, 0, 0.6); tone(988, 0.1, 0.6); tone(1175, 0.2, 1.0); }),
     // Rising chimes that build suspense before the champion is revealed.
     drumroll: (seconds = 2) => play(() => {

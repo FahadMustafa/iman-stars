@@ -1,93 +1,45 @@
-# نجوم الإيمان — Iman Stars
+# نجوم الإيمان | Iman Stars
 
-A family Islamic quiz for one shared screen. Arabic first, English optional per player, Hanbali fiqh, chimes only (no music).
+A family Islamic quiz for two to six people sharing one screen. Each player chooses a level and a language, with Arabic as the default and English available throughout. Fiqh questions follow the Hanbali school. The game uses chimes and optional device speech.
+
+**This is a draft.** None of the 582 questions has recorded publisher approval yet. The draft lets families try the game and check references. Public release requires a qualified review of the questions, answers, translations and sources.
 
 ## Play at home
 
-Double-click `start.bat`, or run:
+Run `node server.js` and open http://localhost:5050, or double-click `start.bat` on Windows. The server needs no npm packages and saves one household in `data/`. For testing, point `DATA_DIR` at a temporary folder.
 
-```
-node server.js
-```
+Choose **Play now** to start a guest game. Edit the two nicknames or add players, then start. A guest can keep playing locally or transfer the latest result to a family. Export a backup first to keep earlier guest games and notes.
 
-then open http://localhost:5050. Needs Node.js (no packages to install).
+- **Quick Game** has four rounds. **Family Night** uses the rounds and length selected in Settings.
+- Pick the answer and True or false earn 10 points. Who am I earns 15, 10 or 5 as clues appear. Put in order earns 15 for a perfect sequence or 5 for two correct positions.
+- Lightning earns 5 per correct statement. Buzz-in earns 10 for a correct answer and costs 5 for a miss or pass. Beginners can buzz first. Scores stop at zero.
+- The board starts at 20 for your level. Each level up or down changes the value by 10, with a minimum of 5.
+- **Final Challenge** offers two, three or four choices for 10, 20 or 30 points. A miss or timeout earns zero. Bonuses, penalties, lifelines and second chances do not apply. A correct Super challenge earns the Summit badge.
+- With surprises enabled, golden questions double the score and the trailing player can pick one of three mystery stars between rounds. Ranks run from Seed to Knowledge Star. Older saves keep their points and badges.
+- Standard keeps the original clocks. Fast shortens them by a quarter, rounded up. Relaxed removes deadlines and gives each player five Lightning statements.
+- **Car mode** lets a passenger read and record correct answers. **Learn together** offers up to five discussion questions without scores. Open a profile to practise missed questions. Anyone looking at the screen can see them. Practice earns no points or stars.
+- Each completed game or learning session lights one star in the family sky. A paused game stays on that browser. Practice leaves it intact. Load the game online once before playing offline.
 
-## Play anywhere, and share with other families (free hosting)
+## Family data
 
-The game can live on Cloudflare Pages for free. Any number of families can use the same link: each family has its own private **family code**, and their games, players, badges and flags are kept separately under it.
+The hosted version stores profiles, settings, completed games and review notes in Cloudflare KV. Use nicknames. The browser remembers the family code. Anyone with the code can read, change or delete the family’s data. **Add another device** includes the code in the link. **Invite another family** shares the public address.
 
-```
-node tools/deploy.js
-```
+Clearing scores keeps profiles and notes. Leaving removes the family from this browser. Deleting a hosted family requires an online connection and a fresh code confirmation. The server reserves the hashed code permanently to prevent reuse.
 
-The first run opens a browser so you can log in to Cloudflare (a free account is enough). It then:
+Cloudflare changes can take time to propagate, and a device may retain its copy until it reconnects. Exported backups remain with whoever downloaded them.
 
-1. creates storage for the games,
-2. offers to bring the games you've already played at home (`data/`) online as **your** family. You choose your family name and code.
-3. publishes the game and prints its link (something like `https://iman-stars.pages.dev`).
+Flagging hides a question for the family and pauses the clock. Parents can undo, change its level or retire it in Settings. **Reviewed questions only** adds a family filter without granting publisher approval.
 
-Run the same command again whenever you change the game or add questions. To share with another family, just send them the link (Settings → Family → Invite another family).
+The correction preview omits names and notes. You can copy it to the clipboard while we confirm a destination for publisher reports.
 
-### First time on a device
+## Review and build
 
-1. Choose Arabic or English.
-2. **Start a new family**: enter your family name and **choose your own family code**, something easy for you to remember but hard for others to guess (e.g. *Mustafa Falcons 2015* or *صقور البيت الأخضر ٢٠١٥*). It needs at least 8 letters or numbers. Spaces, capitals, Arabic diacritics and letter variants (أ/ا, ة/ه, ى/ي) don't matter when typing it.
-   — or — **We have a family code**: type it and carry on where you left off.
-3. Add your players, and you're done.
+Add bilingual questions to `js/questions*.js`. Register new files in `index.html` and `sw.js`.
 
-Each device remembers the code after that. It's always in **Settings → Family**, where **Add another device** sends a link that opens the game with the code already filled in.
+- `node tools/validate-questions.js --init-review` adds missing pending entries to the nine category files in `tools/review/`. Existing evidence stays intact.
+- Each entry has an ID, SHA-256 fingerprint of both languages and the answer, type, category and base level, a precise source locator, a finding, a disposition (`pending`, `withheld` or `approved`) and an approval evidence reference. Recheck edited material before updating its fingerprint or evidence.
+- `node tools/validate-questions.js --generate` regenerates the draft approval list. `node tools/build.js` builds the playable draft in `dist/`. Keep this build private.
+- `node tools/build.js --release` checks for stale approvals and empty pools and includes only approved questions. The evidence files stay outside the build. Verify all modes and roster sizes with the approved inventory before publishing.
+- `node tools/deploy.js` runs the release build before contacting Cloudflare Pages. It can provision storage and offer to import the home household on first use.
 
-There are no accounts or emails. The code is the key to a family's data, so keep it to the family. To make guessing hard, the server only stores a hash of each code and blocks a device after 20 wrong codes in an hour.
-
-On a phone, open the link and choose **Add to Home Screen**. It then opens like an app and works offline. Anything you do without a connection (finished games, flags) is kept on the phone and synced when you're back online.
-
-## How it works
-
-- **Players**: 2–6 players, each with a level (⭐ beginner, ⭐⭐ intermediate, ⭐⭐⭐ adults) and a question language. Everyone gets questions at their own level, so it's fair.
-- **8 round types** (switch each on or off in Settings):
-  - ❓ **Pick the answer** and ⚖️ **True or false**: 10 points each.
-  - 🕵️ **Who am I?**: fewer clues = more points (15 / 10 / 5).
-  - 🔢 **Put in order**: tap four items in the right order. Perfect = 15, two or more in place = 5.
-  - ⚡ **Lightning round**: as many true/false as you can before time runs out, 5 points each. The chime climbs higher with every right answer in a row.
-  - 🛎️ **Buzz-in**: everyone at once. First to hit their buzzer answers (+10, or −5 if wrong). Younger players get a head start: ⭐ right away, ⭐⭐ after 1.5s, ⭐⭐⭐ after 3s.
-  - 🧩 **Challenge board**: pick a category and level from a grid. Your own level = 20 points, each level harder +10, easier −10.
-  - 🎲 **Final wager** (always last): see the category, bet some of your points, then answer at your level.
-- **⚡ Quick game**: four short rounds, about 10 minutes.
-- **🚗 Car mode**: one person holds the phone and reads aloud, everyone shouts the answer, and the reader taps who got it right. Made for road trips.
-- **Surprises** (can be turned off): ✨ golden questions are worth double, and after each round the last-place player spins the 🎡 **comeback wheel** for points, a new joker, or a 🛡️ shield that protects their final wager.
-- **Jokers**: each player has one ×2 and one 50:50 per game. Three right in a row = +5 bonus. Get it wrong and it becomes a 🙋 **opportunity**: someone else can answer it for 5 points.
-- **Ranks and badges**: points add up over every game to climb from 🌱 Seedling to 👑 Iman legend. There are 24 badges to unlock (streaks, opportunities taken, perfect games, category mastery). Tap a player on the home screen or leaderboard to see theirs.
-- **No repeats**: a question never appears twice in a game, and questions from the last 2 games are skipped.
-
-## Flagging questions while you play
-
-Every question has a ⚑ button, including during lightning and buzz-in rounds. Tap it and pick what's wrong: *too easy*, *too hard for this level*, *wrong answer*, *confusing*, *translation/typo*, *source*, plus an optional note. The timer pauses while the flag sheet is open. Flagged questions are skipped in future games.
-
-Later, open **Question review → ⚑ Flagged** to deal with each one:
-
-- **It's fine, put it back** (also marks it reviewed)
-- **⬆ / ⬇ Move to a harder or easier level** (for "too easy" and "too hard" flags)
-- **Remove from play**
-- **📋 Copy list**: copies every flagged question with its reasons and notes, ready to paste to whoever fixes the bank (you can paste it straight to Claude).
-
-## Reviewing questions (parents)
-
-New questions start **unreviewed**. Open **Question review**, check each question against its source, and mark it reviewed. With "Reviewed questions only" on, only reviewed questions are played; otherwise everything not flagged is used. Search and filters help you work through the bank.
-
-## Saved files
-
-At home, everything is saved as JSON in `data/` (one family, no code needed). When hosted, each family has the same three files in Cloudflare KV, under their family code.
-
-- `history.json`: every finished game (the leaderboard, ranks and badges are built from this)
-- `profiles.json`: players and settings
-- `review.json`: reviewed, flagged, removed and re-levelled questions
-
-**Settings → Data** can download a backup file or restore one, which is another way to move everything between devices.
-
-## Adding questions
-
-There are 582 questions, in `js/questions*.js`. Add your own in the same format (types: `mcq`, `tf`, `who`, `order`), list any new file in `index.html` and `sw.js`, then check your work:
-
-```
-node tools/validate-questions.js
-```
+Run the isolated checks with `for test in tools/test-*.js; do node "$test" || exit 1; done` in Bash.

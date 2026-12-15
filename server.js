@@ -20,6 +20,7 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
@@ -111,7 +112,7 @@ function serveStatic(req, res, urlPath) {
   const file = path.normalize(path.join(ROOT, rel));
   // Never serve outside the project or the data folder directly.
   const top = path.relative(ROOT, file).split(path.sep)[0];
-  if (!file.startsWith(ROOT) || ['data', 'tools', 'functions', 'dist', 'node_modules', 'server.js', 'wrangler.toml'].includes(top)) {
+  if (!['index.html', 'manifest.webmanifest', 'sw.js', 'js', 'css', 'icons'].includes(top)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }

@@ -1,0 +1,15 @@
+const assert = require('node:assert/strict');
+const { inspect, fingerprint, requirePools } = require('./review-bank');
+const q = { id:'1-001', level:1, cat:'places', type:'tf', q:{ar:'أ',en:'A'}, answer:true, source:{ar:'ب',en:'B'} };
+const row = { id:q.id, fingerprint:fingerprint(q), locator:'fixture', finding:'fixture', disposition:'approved', evidence:'fixture' };
+assert.equal(inspect([q], [row]).approved[q.id], row.fingerprint);
+assert.deepEqual(inspect([q], []).approved, {});
+assert.deepEqual(inspect([q], [{...row, disposition:'withheld'}]).approved, {});
+assert.throws(() => inspect([q], [row, row]), /duplicate/i);
+assert.throws(() => inspect([q], [{...row, evidence:''}]), /evidence/i);
+assert.throws(() => requirePools([], {}), /empty/i);
+const changed = {...q, q:{...q.q, ar:'ت'}};
+assert.deepEqual(inspect([changed], [row]).approved, {});
+assert.deepEqual(inspect([changed], [row]).stale, [q.id]);
+assert.equal(fingerprint({...q, level:2, baseLevel:1, __file:'fixture'}),row.fingerprint);
+console.log('Publisher review evidence checks passed');

@@ -1,0 +1,15 @@
+<svg viewBox="0 0 100 238" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="light" x2="0" y2="1"><stop stop-color="#ffb445"/><stop offset=".6" stop-color="#fff8b4"/><stop offset="1" stop-color="#fa963e"/></linearGradient>
+ <linearGradient id="rim"><stop stop-color="#d38930"/><stop offset=".45" stop-color="#ffe282"/><stop offset="1" stop-color="#c27834"/></linearGradient>
+</defs>
+<g fill="none" stroke="#ffdb83" stroke-width="1.4">
+<path d="M50 0V80"/><circle cx="50" cy="88" r="8"/><path d="M43 38l7-9 7 9-7 9Z" fill="#0d3343"/><circle cx="50" cy="64" r="2.5" fill="#ffc85a"/></g>
+<path fill="#145763" stroke="#efad42" stroke-width="2" d="M50 95C44 108 25 107 23 126H77C75 107 56 108 50 95ZM22 184L50 206 78 184Z"/>
+<path fill="#318687" d="M50 97Q35 110 38 126H62Q65 110 50 97M36 184L50 205 64 184Z"/>
+<path fill="url(#light)" stroke="#dc9441" stroke-width="3" d="M20 126H80L76 183H24Z"/>
+<path stroke="url(#rim)" stroke-width="4" fill="none" d="M18 125H82M20 184H80M50 97V90M36 129L38 183M64 129L62 183"/>
+<path fill="#165666" d="M20 130V159Q21 141 29 139Q36 142 38 159Q40 139 50 136Q60 139 62 159Q64 143 71 139Q79 141 80 159V130ZM22 181L30 174 38 181 50 170 62 181 70 174 78 181Z"/>
+<path fill="url(#rim)" d="M19 120H81L86 129H14ZM16 181H84L78 190H22ZM50 201L55 209 50 217 45 209ZM50 216L55 230H45Z"/>
+<path fill="#fff3a3" d="M50 143L53 153 60 155 53 157 50 167 47 157 40 155 47 153Z"/>
+</svg>

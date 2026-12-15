@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>نجوم الإيمان — Iman Stars</title>
-  <meta name="description" content="A family Islamic quiz for one shared screen — Arabic and English.">
+  <meta name="description" content="مسابقة إسلامية للعائلة على شاشة واحدة. A family quiz in Arabic and English.">
   <meta name="theme-color" content="#0b3133">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -13,13 +13,28 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="canonical" href="https://iman-stars.pages.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_SA">
+  <meta property="og:locale:alternate" content="en_GB">
+  <meta property="og:title" content="نجوم الإيمان | Iman Stars">
+  <meta property="og:description" content="مسابقة إسلامية للعائلة على شاشة واحدة. A family quiz in Arabic and English.">
+  <meta property="og:url" content="https://iman-stars.pages.dev/">
+  <meta property="og:image" content="https://iman-stars.pages.dev/icons/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="نجوم الإيمان | Iman Stars">
+  <link rel="preload" href="css/fonts/tajawal-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/evening.css">
+  <link rel="stylesheet" href="css/buzz.css">
 </head>
 <body>
-  <div class="sky" aria-hidden="true"></div>
+  <div class="sky" aria-hidden="true">
+    <div class="horizon"></div>
+    <img class="lantern" src="icons/lantern.svg" alt="">
+    <div class="crescent"></div>
+  </div>
   <div id="app"></div>
   <div id="sheet" class="sheet" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -37,13 +52,18 @@
   <script src="js/questions-more-3a.js"></script>
   <script src="js/questions-more-3b.js"></script>
 
+  <script src="js/approvals.js"></script>
+  <script src="js/publisher.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/badges.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/art.js"></script>
   <script src="js/views.js"></script>
+  <script src="js/learning.js"></script>
+  <script src="js/resume.js"></script>
   <script src="js/actions.js"></script>
 </body>
 </html>

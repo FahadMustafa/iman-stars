@@ -5,7 +5,15 @@ const FX = (() => {
   const ctx = canvas.getContext('2d');
   const sheet = document.getElementById('sheet');
   const toastEl = document.getElementById('toast');
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let opener;
+  function clearParticles() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    parts = [];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  motion.addEventListener?.('change', clearParticles);
   const colors = ['#f2c14e', '#1f9e89', '#e76f51', '#7b5ea7', '#3a86c8', '#fffaf0'];
   let parts = [];
   let raf = null;
@@ -68,7 +76,7 @@ const FX = (() => {
         chip.appendChild(delta);
       }
       const t0 = performance.now();
-      const dur = reduced ? 1 : 700;
+      const dur = motion.matches ? 1 : 700;
       const step = (now) => {
         const k = Math.min(1, (now - t0) / dur);
         el.textContent = Math.round(from + (to - from) * (1 - (1 - k) ** 3));
@@ -82,9 +90,11 @@ const FX = (() => {
   let toastTimer = null;
 
   return {
+    clearParticles,
+    get reduced() { return motion.matches; },
     // Big celebration from the top of the screen.
     burst() {
-      if (reduced) return;
+      if (motion.matches) return;
       fit();
       for (let i = 0; i < 180; i++) {
         parts.push({
@@ -107,7 +117,7 @@ const FX = (() => {
 
     // A small pop of confetti from an element (a right answer, a prize).
     burstFrom(el, count = 46) {
-      if (reduced || !el) return;
+      if (motion.matches || !el) return;
       fit();
       const r = el.getBoundingClientRect();
       const cx = r.left + r.width / 2;
@@ -149,7 +159,7 @@ const FX = (() => {
 
     toast(text, undo) {
       clearTimeout(toastTimer);
-      toastEl.innerHTML = `<span>${text}</span>${undo ? `<button class="toast-btn" data-action="toastUndo">${undo.label}</button>` : ''}`;
+      toastEl.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="toast-btn" data-action="toastUndo">${esc(undo.label)}</button>` : ''}`;
       toastEl.undo = undo?.fn || null;
       toastEl.classList.add('show');
       toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3500);
@@ -161,17 +171,27 @@ const FX = (() => {
     },
 
     openSheet() {
-      sheet.innerHTML = VIEWS.flagSheet();
+      opener = document.activeElement;
+      app.inert = toastEl.inert = true;
+      sheet.inert = false;
       sheet.hidden = false;
-      requestAnimationFrame(() => sheet.classList.add('open'));
+      this.refreshSheet();
+      requestAnimationFrame(() => { if (S.flagging) sheet.classList.add('open'); });
     },
 
     refreshSheet() {
-      if (!sheet.hidden) sheet.innerHTML = VIEWS.flagSheet();
+      if (sheet.hidden) return;
+      const index = [...sheet.querySelectorAll('button')].indexOf(document.activeElement);
+      sheet.innerHTML = VIEWS.flagSheet();
+      (sheet.querySelectorAll('button')[index] || sheet.querySelector('button'))?.focus({ preventScroll: true });
     },
 
     closeSheet() {
       sheet.classList.remove('open');
+      sheet.inert = true;
+      app.inert = toastEl.inert = false;
+      opener?.focus({ preventScroll: true });
+      opener = null;
       setTimeout(() => {
         if (!sheet.classList.contains('open')) {
           sheet.hidden = true;

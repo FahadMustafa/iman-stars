@@ -7,9 +7,19 @@ const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const PUBLIC = ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'icons'];
 
+const release = process.argv.includes('--release');
+const validate = (...flags) => {
+  const result = require('node:child_process').spawnSync(process.execPath,
+    [path.join(__dirname, 'validate-questions.js'), ...flags], { stdio: 'inherit' });
+  if (result.status !== 0) process.exit(1);
+};
+validate(...(release ? ['--release'] : ['--generate']));
+
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST);
 for (const item of PUBLIC) fs.cpSync(path.join(ROOT, item), path.join(DIST, item), { recursive: true });
+
+if (release) validate('--release', '--generate');
 
 // A new cache name for every build, so phones pick up the update.
 const version = new Date().toISOString().replace(/\D/g, '').slice(0, 14);

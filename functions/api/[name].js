@@ -94,6 +94,19 @@ export async function onRequest({ request, env, params }) {
     return json(401, { error: 'family' });
   }
 
+  if (name === 'family' && request.method === 'DELETE') {
+    if (await familyKey(body?.code) !== key) return json(403, { error: 'confirmation' });
+    // Keep the hashed key reserved permanently. A previous device can never join a new
+    // family by replaying old credentials. Retry also works after a partial purge.
+    try {
+      if (!meta.deleted) await env.STORE.put(`${key}:meta`, JSON.stringify({ deleted: true }));
+      await Promise.all(Object.keys(STORES).map(store => env.STORE.delete(`${key}:${store}`)));
+      return json(200, { deleted: true });
+    } catch {
+      return json(503, { error: 'retry' });
+    }
+  }
+  if (meta.deleted) return json(410, { error: 'deleted' });
   if (name === 'family') {
     if (request.method === 'GET') return json(200, meta);
     if (request.method === 'PUT') {
@@ -104,7 +117,7 @@ export async function onRequest({ request, env, params }) {
     return json(405, { error: 'Method not allowed' });
   }
 
-  if (!(name in STORES)) return json(404, { error: 'Unknown store' });
+  if (!Object.hasOwn(STORES, name)) return json(404, { error: 'Unknown store' });
   const read = async () => (await env.STORE.get(`${key}:${name}`, 'json')) ?? STORES[name]();
   const write = (value) => env.STORE.put(`${key}:${name}`, JSON.stringify(value));
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round"><path fill="#b9532a" d="M32 1Q43 0 46 8Q60 7 58 22Q68 31 59 41Q61 55 47 56Q39 66 32 61Q22 66 16 56Q2 56 5 42Q-5 34 6 22Q4 8 18 8Q22 0 32 1"/>
+<circle fill="#dc7025" cx="32" cy="29" r="26"/>
+<g fill="#ffce5c" stroke="#ffc356" stroke-width="3"><circle cx="16" cy="20" r="7"/><circle cx="48" cy="20" r="7"/></g>
+<g fill="#e58342"><circle cx="16" cy="20" r="4"/><circle cx="48" cy="20" r="4"/></g>
+<path fill="#ffc254" d="M12 34Q13 15 25 17Q32 9 39 17Q51 16 52 35Q53 52 32 54Q11 52 12 34"/>
+<path fill="#eb862f" d="M23 14Q29 16 31 22L34 17 39 20 37 12Z"/>
+<g fill="#fff2c9"><ellipse cx="26" cy="41" rx="9" ry="7"/><ellipse cx="38" cy="41" rx="9" ry="7"/></g><ellipse cx="21" cy="32" rx="2.7" ry="3.6" fill="#192639"/><circle cx="20.4" cy="30.7" r=".9" fill="white"/><ellipse cx="43" cy="32" rx="2.7" ry="3.6" fill="#192639"/><circle cx="42.4" cy="30.7" r=".9" fill="white"/><path fill="#623429" d="M27 37Q32 34 37 37Q32 46 27 37"/><path d="M32 41Q30 45 26 43M32 41Q34 45 38 43" stroke="#67382a" fill="none" stroke-width="1.6"/></svg>

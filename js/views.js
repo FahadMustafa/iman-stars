@@ -1,6 +1,6 @@
 /* global S, t, tr, esc, pick, dirOf, stars, playerById, curRound, curTurn, byId, QUESTIONS, Storage, Badges,
-   POINTS, ROUND_ORDER, ROUND_ICONS, OPTION_SHAPES, MAX_PLAYERS, FLAG_REASONS, FLAG_ICONS, WHEEL, WHEEL_ICONS,
-   LIGHTNING_SECONDS, BUZZ, tilePoints, maxBet, ranked, standings, formatDate, canSpeak, answerText, questionText,
+   POINTS, ROUND_ORDER, OPTION_SHAPES, MAX_PLAYERS, FLAG_REASONS, FLAG_ICONS, CHALLENGE_TIERS,
+   paceSeconds, BUZZ, tilePoints, ranked, standings, formatDate, canSpeak, answerText, questionText,
    orderScore, buzzLockLeft */
 // Every screen is a function returning HTML. Buttons carry data-action, handled in actions.js.
 
@@ -14,14 +14,14 @@ function syncChip() {
 }
 
 function topBar(showBack = true, backTo = 'home') {
-  const backArrow = S.settings.uiLang === 'ar' ? '→' : '←';
+  const backArrow = icon('back');
   return `
     <header class="topbar">
       ${showBack ? `<button class="icon-btn" data-action="go" data-to="${backTo}" aria-label="${t('back')}">${backArrow}</button>` : '<span></span>'}
       <div class="topbar-right">
         ${syncChip()}
-        <button class="chip" data-action="toggleLang">${S.settings.uiLang === 'ar' ? 'EN' : 'ع'}</button>
-        <button class="icon-btn" data-action="toggleSound" aria-label="${t('sound')}">${S.settings.sound ? '🔔' : '🔕'}</button>
+        <button class="chip" data-action="toggleLang">${S.settings.uiLang === 'ar' ? 'English' : 'العربية'}</button>
+        <button class="icon-btn" data-action="toggleSound" aria-pressed="${S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
       </div>
     </header>`;
 }
@@ -31,37 +31,45 @@ function gameTop(label) {
   let text = label;
   if (!text) {
     const round = curRound();
-    text = `${ROUND_ICONS[round.type]} ${t('roundN', { n: g.r + 1, total: g.rounds.length })} · ${t(`type_${round.type}`)}`;
+    text = `${roundIcon(round.type)} ${t('roundN', { n: g.r + 1, total: g.rounds.length })} · ${t(`type_${round.type}`)}`;
   }
   return `
     <header class="topbar game-top">
-      <button class="icon-btn" data-action="quit" aria-label="${t('quit')}">✕</button>
+      <button class="icon-btn" data-action="pauseGame" aria-label="${t('pauseLabel')}">${icon("pause")}</button>
       <div class="round-label">${text}</div>
-      <button class="icon-btn" data-action="toggleSound" aria-label="${t('sound')}">${S.settings.sound ? '🔔' : '🔕'}</button>
+      <button class="icon-btn" data-action="toggleSound" aria-pressed="${S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
     </header>`;
 }
 
 function scoreStrip(activeId) {
   const g = S.game;
   return `
-    <div class="score-strip">
+    <div class="score-strip count-${S.players.length}">
       ${S.players.map((p) => `
-        <div class="score-chip ${p.id === activeId ? 'active' : ''}">
-          <span class="avatar">${p.avatar}</span>
+        <div style="--player:${playerColour(p)}" class="score-chip ${p.id === activeId ? 'active' : ''}">
+          <span class="avatar">${portrait(p)}</span>
           <span class="score-name">${esc(p.name)}</span>
-          <b data-score="${p.id}">${g.shown[p.id]}</b>
+          <b data-score="${esc(p.id)}">${g.shown[p.id]}</b>
           ${g.streak[p.id] >= 2 ? `<span class="streak">🔥${g.streak[p.id]}</span>` : ''}
-          ${g.jokers[p.id].shield ? '<span class="streak">🛡️</span>' : ''}
         </div>`).join('')}
     </div>`;
 }
 
 function seg(action, current, items, extra = '') {
   return `<div class="seg">${items.map(([value, label]) => `
-    <button class="seg-btn ${String(current) === String(value) ? 'on' : ''}" data-action="${action}" data-value="${value}" ${extra}>${label}</button>`).join('')}</div>`;
+    <button aria-pressed="${String(current) === String(value)}" class="seg-btn ${String(current) === String(value) ? 'on' : ''}" data-action="${action}" data-value="${value}" ${extra}>${label}</button>`).join('')}</div>`;
 }
 
-const flagBtn = (qid, cls = '') => `<button class="flag-btn ${cls} ${S.review.flags[qid] ? 'on' : ''}" data-action="flag" data-id="${qid}" aria-label="${t('flagQuestion')}" title="${t('flagQuestion')}">⚑</button>`;
+const flagBtn = (qid, cls = '') => `<button class="flag-btn ${cls} ${S.review.flags[qid] ? 'on' : ''}" data-action="flag" data-id="${qid}" aria-label="${t('flagQuestion')}" title="${t('flagQuestion')}">${icon('flag')}</button>`;
+
+// The time rule shown before a round, computed from the same numbers the clock uses.
+function paceNote(type) {
+  if (S.game.pace === 'relaxed') return t(`paceRelaxed_${type === 'lightning' || type === 'buzz' ? type : 'q'}`);
+  if (type === 'buzz') return t('paceBuzz', { s: paceSeconds('buzzAnswer', 1) });
+  const kind = type === 'lightning' || type === 'who' || type === 'order' ? type : 'question';
+  const [a, b, c] = [1, 2, 3].map((l) => paceSeconds(kind, l));
+  return t('paceSecs', { a, b, c });
+}
 
 function timerBar(withSeconds = false) {
   return `<div class="timer">${withSeconds ? '<span class="timer-secs" id="timerSecs"></span>' : ''}<div class="timer-fill" id="timerFill"></div></div>`;
@@ -70,7 +78,20 @@ function timerBar(withSeconds = false) {
 // Live feedback while a family types the code they want.
 function codeCheck(code) {
   const n = normCode(code).length;
-  return n >= MIN_CODE ? `<span class="good">✓ ${t('obCodeOk')}</span>` : t('obCodeShort', { n, min: MIN_CODE });
+  if (n < MIN_CODE) return t('obCodeShort', { n, min: MIN_CODE });
+  return n >= STRONG_CODE ? `<span class="good">✓ ${t('obCodeOk')}</span>` : t('obCodeWeak');
+}
+
+// The family code is a secret on a shared screen: hidden until someone deliberately reveals it.
+function codeBox(code, cls = '') {
+  return `<div class="code-display ${cls}" dir="auto">${S.codeShown ? esc(code) : '•••-•••-•••'}</div>
+    <button class="btn btn-small btn-ghost" data-action="revealCode" aria-pressed="${!!S.codeShown}">${S.codeShown ? `🙈 ${t('hideCode')}` : `👁 ${t('showCode')}`}</button>`;
+}
+const codeType = () => (S.codeShown ? 'text' : 'password');
+
+function citation(q, lang) {
+  return `<details class="citation" lang="${lang}" dir="${dirOf(lang)}"><summary>${tr(lang,'sourceBtn')}</summary>
+    <p class="source">${esc(q.source[lang])}</p></details>`;
 }
 
 const verifiedTotal = () => QUESTIONS.filter((q) => S.review.verified[q.id]).length;
@@ -86,31 +107,30 @@ function langsInPlay() {
 // ---------- views ----------
 
 const VIEWS = {
-  loading: () => `<div class="center-screen"><div class="logo spin">🌟</div></div>`,
+  loading: () => `<div class="center-screen"><img width="72" src="icons/star.svg" alt=""></div>`,
 
   // ---------- first-time setup ----------
 
   welcome: () => `
-    <main class="screen narrow onboard">
-      <div class="logo">🌟</div>
-      <h1 class="hero-title">نجوم الإيمان</h1>
-      <p class="hero-sub" lang="en" dir="ltr">Iman Stars</p>
-      <p class="tagline">مسابقة العائلة الإسلامية<br><span lang="en" dir="ltr">The family Islamic quiz</span></p>
-      <div class="card center">
-        <h2>اختر اللغة<br><span lang="en" dir="ltr">Choose a language</span></h2>
-        <div class="lang-pick">
-          <button class="lang-btn" data-action="onboardLang" data-value="ar"><span>ع</span>العربية</button>
-          <button class="lang-btn" data-action="onboardLang" data-value="en" lang="en"><span>A</span>English</button>
-        </div>
+    ${topBar(false)}
+    <main class="screen welcome">
+      ${masthead()}
+      <p class="play-line">${t('together')}</p>
+      <div class="welcome-actions">
+        <button class="btn btn-gold btn-big start-btn" data-action="playGuest">${icon('play')} ${t('playNow')}</button>
+        <button class="family-link" data-action="onboardLang" data-value="${S.settings.uiLang}">${icon('family')} ${t(S.cfg.multiFamily ? 'familyAccess' : 'localAccess')}</button>
       </div>
+      <button class="quiet about-link" data-action="about">${icon('book')} ${t('aboutGame')}</button>
     </main>`,
 
   familyChoice: () => `
-    ${topBar(true, 'welcome')}
+    ${topBar(true, Storage.guest ? "home" : "welcome")}
     <main class="screen narrow onboard">
       <div class="card center">
         <div class="big-emoji zoom">🏡</div>
         <h1>${t('obWelcome')}</h1>
+        ${S.onboard.carry?.game ? `<p>${t('savePreview')}</p>
+          <div class="carry-preview">${S.onboard.carry.game.players.map(p => `<bdi>${esc(p.name)} · ${p.score}</bdi>`).join(' ')}</div>` : ''}
         <p class="rules">${t('obWhy')}</p>
         <div class="stack">
           <button class="btn btn-big btn-gold btn-glow" data-action="go" data-to="familyNew">✨ ${t('obNew')}</button>
@@ -122,7 +142,7 @@ const VIEWS = {
   familyNew: () => {
     const o = S.onboard;
     return `
-    ${topBar(true, 'familyChoice')}
+    ${topBar(true, Storage.guest ? 'home' : 'familyChoice')}
     <main class="screen narrow onboard">
       <form class="card" data-form="create">
         <h2 class="center">✨ ${t('obNew')}</h2>
@@ -133,9 +153,11 @@ const VIEWS = {
         <label class="field">
           <b>${t('obPickCode')}</b>
           <div class="code-row">
-            <input class="name-input code-input" data-input="obCode" value="${esc(o.code)}" maxlength="60" placeholder="${t('obCodePh')}"
+            <input class="name-input code-input" type="${codeType()}" data-input="obCode" value="${esc(o.code)}" maxlength="60" placeholder="${t('obCodePh')}"
               autocomplete="off" autocapitalize="none" spellcheck="false">
-            <button type="button" class="icon-btn dice" data-action="onboardSuggest" aria-label="${t('obSuggest')}" title="${t('obSuggest')}">🎲</button>
+            <button type="button" class="icon-btn" data-action="revealCode" aria-pressed="${!!S.codeShown}" aria-label="${t(S.codeShown ? 'hideCode' : 'showCode')}" title="${t(S.codeShown ? 'hideCode' : 'showCode')}">${S.codeShown ? '🙈' : '👁'}</button>
+            <button type="button" class="icon-btn" data-action="copyObCode" aria-label="${t('copyCode')}" title="${t('copyCode')}">📋</button>
+            <button type="button" class="icon-btn dice" data-action="onboardSuggest" aria-label="${t('obSuggest')}" title="${t('obSuggest')}">${icon('star')}</button>
           </div>
           <small id="codeCheck" class="code-check">${codeCheck(o.code)}</small>
         </label>
@@ -150,15 +172,17 @@ const VIEWS = {
     const o = S.onboard;
     const current = Storage.family;
     return `
-    ${topBar(true, current?.code ? 'home' : 'familyChoice')}
+    ${topBar(true, current?.code || Storage.guest ? 'home' : 'familyChoice')}
     <main class="screen narrow onboard">
       <form class="card center" data-form="join">
         <div class="big-emoji">🔑</div>
         <h2>${t('obJoinTitle')}</h2>
         <p>${t('obJoinBody')}</p>
-        <input class="name-input code-input center" data-input="obJoin" value="${esc(o.joinCode)}" maxlength="60"
+        <input class="name-input code-input center" type="${codeType()}" data-input="obJoin" value="${esc(o.joinCode)}" maxlength="60"
           placeholder="${t('obCodePh')}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="${t('familyCode')}">
-        ${current?.code ? `<p class="hint">${t('obSwitchNote', { name: esc(current.name || current.code) })}</p>` : ''}
+        <button type="button" class="link-btn" data-action="revealCode" aria-pressed="${!!S.codeShown}">${S.codeShown ? `🙈 ${t('hideCode')}` : `👁 ${t('showCode')}`}</button>
+        ${o.carry ? `<p class="hint">💾 ${t('saveJoinHint')}</p>` : ''}
+        ${current?.code ? `<p class="hint">${t('obSwitchNote', { name: esc(current.name || '—') })}</p>` : ''}
         ${o.error ? `<p class="error">${t(`obErr_${o.error}`)}</p>` : ''}
         <div class="stack">
           <button class="btn btn-big btn-gold" type="submit" ${o.busy ? 'disabled' : ''}>${o.busy ? '…' : t('obJoin')}</button>
@@ -177,7 +201,7 @@ const VIEWS = {
         <div class="big-emoji zoom">🎉</div>
         <h1>${t('obReady', { name: esc(f.name) })}</h1>
         <p>${t('obReadyBody')}</p>
-        <div class="code-display" dir="auto">${esc(f.code)}</div>
+        ${codeBox(f.code)}
         <div class="row">
           <button class="btn btn-small btn-ghost" data-action="copyCode">📋 ${t('copyCode')}</button>
           <button class="btn btn-small btn-ghost" data-action="shareJoin">📲 ${t('addDevice')}</button>
@@ -188,68 +212,116 @@ const VIEWS = {
   },
 
   home: () => {
+    const mode = S.settings.mode || 'quick';
     const flags = Object.keys(S.review.flags).length;
+    const label = Storage.family?.name ? t('familyOf', { name: Storage.family.name }) : t(Storage.guest ? 'guestTitle' : 'players');
     return `
     ${topBar(false)}
-    <main class="screen home">
-      <div class="logo">🌟</div>
-      <h1>${t('title')}</h1>
-      <p class="tagline">${t('tagline')}</p>
-      ${S.cfg.multiFamily && Storage.family?.name ? `<p class="family-chip">🏡 ${esc(t('familyOf', { name: Storage.family.name }))}</p>` : ''}
-      <div class="player-row">
-        ${S.players.map((p) => {
-          const rank = rankOf(p.name);
-          return `
-          <button class="player-pill" data-action="profile" data-name="${esc(p.name.trim())}">
-            <span class="avatar">${p.avatar}</span>
-            <span>${esc(p.name)}</span>
-            <small>${stars(p.level)}</small>
-            <small class="rank-mini">${rank.icon} ${t(`rank_${rank.id}`)}</small>
-          </button>`;
-        }).join('')}
-      </div>
-      <button class="btn btn-big btn-gold btn-glow" data-action="startGame">${t('start')} ▶</button>
-      <div class="row quick-row">
-        <button class="btn btn-ghost light" data-action="quickGame">⚡ ${t('quickGame')}</button>
-        <button class="btn btn-ghost light" data-action="go" data-to="carSetup">🚗 ${t('carMode')}</button>
-      </div>
-      <div class="menu-grid">
-        <button class="btn btn-menu" data-action="go" data-to="players"><span>👥</span>${t('players')}</button>
-        <button class="btn btn-menu" data-action="go" data-to="leaderboard"><span>🏆</span>${t('leaderboard')}</button>
-        <button class="btn btn-menu" data-action="go" data-to="settings"><span>⚙️</span>${t('settings')}</button>
-        <button class="btn btn-menu" data-action="reviewFlagged"><span>📖</span>${t('review')}${flags ? `<i class="badge-count">${flags}</i>` : ''}</button>
-      </div>
-      <p class="foot">${t('bankCount', { total: QUESTIONS.length })} · ${t('verifiedCount', { n: verifiedTotal(), total: QUESTIONS.length })}</p>
-      ${S.installPrompt ? `<button class="link-btn" data-action="install">📲 ${t('install')}</button>` : ''}
+    <main class="screen lobby">
+      ${masthead()}
+      ${resumeBanner()}
+      <section class="family-panel">
+        <div class="line">
+          <h2>${esc(label)}</h2>
+          <button class="quiet" data-action="go" data-to="players">${icon('edit')} ${t('editPlayers')}</button>
+        </div>
+        <div class="roster count-${S.players.length}">
+          ${S.players.map((p) => `<button data-action="profile" data-name="${esc(p.name.trim())}">
+            ${portrait(p)}<bdi>${esc(p.name)}</bdi>
+            <small title="${t('rank_' + rankOf(p.name).id)}" aria-label="${t('level' + p.level)} · ${t('rank_' + rankOf(p.name).id)}">${'★'.repeat(p.level)}</small>
+          </button>`).join('')}
+        </div>
+        <button class="mode-row" data-action="go" data-to="modes">
+          ${modeIcon(mode)}<span><b>${t('mode_' + mode)}</b><small>${modeHint(mode)}</small></span>
+          <strong>${t('changeMode')} ${icon('down')}</strong>
+        </button>
+        <button class="btn btn-big btn-gold start-btn" data-action="launch">${icon('play')} ${t('start')}</button>
+      </section>
+      <nav class="lobby-nav">
+        <button data-action="go" data-to="leaderboard">${icon('trophy')} ${t('leaderboard')}</button>
+        <button data-action="go" data-to="constellation">${icon('sky')} ${t('ourSky')} · ${skyTotals().total}</button>
+        <button data-action="go" data-to="settings">${icon('settings')} ${t('settings')}${flags ? ` (${flags})` : ''}</button>
+      </nav>
+      ${S.installPrompt ? `<button class="link-btn" data-action="install">${t('install')}</button>` : ''}
     </main>`;
   },
 
-  players: () => `
-    ${topBar(!S.onboard.onboarding)}
-    <main class="screen">
-      <h1>${S.onboard.onboarding ? t('obWhoPlays') : t('players')}</h1>
-      <p class="hint">${t('playersHint')}</p>
-      <div class="player-list">
-        ${S.players.map((p) => `
-          <div class="card player-card">
-            <button class="avatar-btn" data-action="cycleAvatar" data-id="${p.id}" aria-label="${t('changeAvatar')}">${p.avatar}</button>
-            <div class="player-fields">
-              <input class="name-input" data-input="name" data-id="${p.id}" value="${esc(p.name)}" maxlength="16" aria-label="${t('name')}">
-              <div class="field-row">
-                ${seg('setLevel', p.level, [[1, stars(1)], [2, stars(2)], [3, stars(3)]], `data-id="${p.id}"`)}
-                <span class="level-name">${t(`level${p.level}`)}</span>
-              </div>
-              <div class="field-row">
-                <span class="field-label">${t('questionLang')}</span>
-                ${seg('setPlayerLang', p.lang, [['ar', 'العربية'], ['en', 'English']], `data-id="${p.id}"`)}
-              </div>
-            </div>
-            ${S.players.length > 2 ? `<button class="icon-btn remove" data-action="removePlayer" data-id="${p.id}" aria-label="${t('remove')}">🗑</button>` : ''}
-          </div>`).join('')}
+  modes: () => `${topBar()}
+    <main class="screen narrow">
+      <h1>${t('whichGame')}</h1>
+      <p class="hint">${t('pace')} · ${t('pace_' + S.settings.pace)}</p>
+      <div class="card modes">
+        ${['quick','full','car','learn'].map((mode) => `
+          <button class="mode-row" data-action="chooseMode" data-value="${mode}" aria-pressed="${mode === (S.settings.mode || 'quick')}">
+            ${modeIcon(mode)}<span><b>${t('mode_' + mode)}</b><small>${modeHint(mode)}</small></span>
+            ${mode === (S.settings.mode || 'quick') ? icon('check') : ''}
+          </button>`).join('')}
       </div>
-      ${S.players.length < MAX_PLAYERS ? `<button class="btn btn-ghost" data-action="addPlayer">+ ${t('addPlayer')}</button>` : ''}
-      ${S.onboard.onboarding ? `<div class="stack"><button class="btn btn-big btn-gold btn-glow" data-action="onboardPlayersDone">${t('next')} ▶</button></div>` : ''}
     </main>`,
+
+  players: () => {
+    const first = S.onboard.onboarding;
+    const guestStart = first && Storage.guest;
+    return `
+    ${topBar(!first || guestStart)}
+    <main class="screen narrow editor">
+      <h1>${t('obWhoPlays')}</h1>
+      <p class="hint">${t('nicknameHint')}</p>
+      <div class="player-list">
+        ${S.players.map((p, i) => {
+          const id = esc(p.id);
+          const open = S.editing === p.id;
+          return `<div class="card player-card">
+            <div class="player-line">
+              <button class="avatar-btn" data-action="faces" data-id="${id}" aria-label="${t('changeAvatar')} ${esc(p.name)}">${portrait(p)}</button>
+              <input class="name-input" dir="auto" data-input="name" data-id="${id}" value="${esc(p.name)}" maxlength="16" aria-label="${t('name')} ${i+1}" autocomplete="off">
+              ${S.players.length > 2 ? `<button class="icon-btn remove" data-action="removePlayer" data-id="${id}" aria-label="${t('remove')} ${esc(p.name)}">${icon('close')}</button>` : ''}
+            </div>
+            <button class="expand-player" data-action="editPlayer" data-id="${id}" aria-expanded="${open}">
+              <span>${t('level'+p.level)}</span><span>${p.lang === 'ar' ? 'العربية' : 'English'}</span>${icon('down')}
+            </button>
+            ${open ? `<div class="preferences">
+              ${seg('setLevel', p.level, [[1,t('beginner')],[2,t('middle')],[3,t('advanced')]], `data-id="${id}"`)}
+              <div class="field-row"><span class="field-label">${t('questionLang')}</span>
+              ${seg('setPlayerLang', p.lang, [['ar','العربية'],['en','English']], `data-id="${id}"`)}</div>
+            </div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+      ${S.players.length < MAX_PLAYERS ? `<button class="quiet add" data-action="addPlayer">${icon('plus')} ${t('addPlayer')}</button>` : ''}
+      <p class="error" id="roster-error" role="alert"></p>
+      <div class="editor-done">
+        ${first && !PUBLISHER.release ? `<small>${t('firstNote')}</small>` : ''}
+        <button class="btn btn-big btn-gold start-btn" data-action="onboardPlayersDone">
+          ${icon(guestStart ? 'play' : 'check')} ${guestStart ? t('playQuick') : first ? t('next') : t('doneEditing')}
+        </button>
+      </div>
+    </main>`;
+  },
+
+  portraits: () => {
+    const p = playerById(S.faceId);
+    return `${topBar(true, 'players')}<main class="screen narrow">
+      <h1>${t('changeAvatar')}</h1>
+      <div class="card faces">
+        ${AVATARS.map((avatar, i) => `<button data-action="pickFace" data-value="${i}" aria-pressed="${avatar === p.avatar}" aria-label="${t('changeAvatar')} ${avatar}">${portrait({...p,avatar})}</button>`).join('')}
+      </div>
+      <button class="btn btn-gold start-btn" data-action="go" data-to="players">${t('doneEditing')}</button>
+    </main>`;
+  },
+
+  about: () => `${topBar(true, S.aboutFrom || 'home')}
+    <main class="screen narrow">
+      <h1>${t('aboutGame')}</h1>
+      <section class="card article">
+        <h2>${t('title')}</h2><p>${t('howTo')}</p>
+        <h2>${t('sources')}</h2><p>${t('method')}</p>
+        <p>${t('publisherCount',{n:publisherIds.size,total:QUESTIONS.length})}</p>
+        <h2>${t('privacy')}</h2><p>${t('privacyText')}</p>
+      </section>
+    </main>`,
+
+  constellation: () => familySky(),
 
   settings: () => {
     const s = S.settings;
@@ -258,25 +330,30 @@ const VIEWS = {
     ${topBar()}
     <main class="screen">
       <h1>${t('settings')}</h1>
+      <div class="row parent-links">
+        <button class="btn btn-ghost light" data-action="reviewFlagged">${icon('book')} ${t('review')} (${Object.keys(S.review.flags).length})</button>
+        <button class="btn btn-ghost light" data-action="about">${t('aboutGame')}</button>
+      </div>
       <div class="card settings">
         <div class="setting"><div><b>${t('uiLang')}</b></div>${seg('setSetting', s.uiLang, [['ar', 'العربية'], ['en', 'English']], 'data-key="uiLang"')}</div>
         <div class="setting"><div><b>${t('sound')}</b><small>${t('soundHint')}</small></div>${onOff('sound')}</div>
         <div class="setting"><div><b>${t('vibrate')}</b><small>${t('vibrateHint')}</small></div>${onOff('vibrate')}</div>
-        <div class="setting"><div><b>${t('timer')}</b><small>${t('timerHint')}</small></div>${onOff('timer')}</div>
+        <div class="setting column"><div><b>${t('pace')}</b><small>${t(`paceHint_${s.pace}`)}</small></div>${seg('setSetting', s.pace, ['relaxed', 'standard', 'fast'].map((k) => [k, t(`pace_${k}`)]), 'data-key="pace"')}</div>
         <div class="setting"><div><b>${t('readAloud')}</b><small>${t('readAloudHint')}</small></div>${onOff('readAloud')}</div>
         <div class="setting"><div><b>${t('surprises')}</b><small>${t('surprisesHint')}</small></div>${onOff('surprises')}</div>
         <div class="setting"><div><b>${t('perRound')}</b><small>${t('perRoundHint')}</small></div>${seg('setSetting', s.perRound, [[1, '1'], [2, '2'], [3, '3']], 'data-key="perRound"')}</div>
         <div class="setting column"><div><b>${t('roundsSetting')}</b><small>${t('roundsHint')}</small></div>
           <div class="round-toggles">${ROUND_ORDER.map((type) => `
-            <button class="round-toggle ${s.rounds.includes(type) ? 'on' : ''}" data-action="toggleRound" data-value="${type}">
-              <span>${ROUND_ICONS[type]}</span>${t(`type_${type}`)}</button>`).join('')}</div>
+            <button class="round-toggle ${s.rounds.includes(type) ? 'on' : ''}" aria-pressed="${s.rounds.includes(type)}" data-action="toggleRound" data-value="${type}">
+              <span>${roundIcon(type)}</span>${t(`type_${type}`)}</button>`).join('')}</div>
         </div>
         <div class="setting"><div><b>${t('verifiedOnly')}</b><small>${t('verifiedOnlyHint')}</small></div>${onOff('verifiedOnly')}</div>
       </div>
       <h2 class="section-title">${t('dataTitle')}</h2>
       <div class="card settings">
-        <div class="setting"><div><b>${t('syncStatus')}</b><small>${Storage.online ? (Storage.pendingCount ? t('pendingHint') : t('syncedHint')) : t('offlineHint')}</small></div>
-          <button class="btn btn-small btn-ghost" data-action="syncNow">↻ ${t('syncNow')}</button></div>
+        <p>${t(Storage.guest ? 'guestRetention' : S.cfg.multiFamily ? 'retention' : 'localRetention')}</p>
+        ${Storage.guest ? '' : `<div class="setting"><div><b>${t('syncStatus')}</b><small>${Storage.online ? (Storage.pendingCount ? t('pendingHint') : t('syncedHint')) : t('offlineHint')}</small></div>
+          <button class="btn btn-small btn-ghost" data-action="syncNow">↻ ${t('syncNow')}</button></div>`}
         <div class="setting"><div><b>${t('backup')}</b><small>${t('backupHint')}</small></div>
           <div class="row">
             <button class="btn btn-small btn-ghost" data-action="exportData">⬇ ${t('exportData')}</button>
@@ -287,7 +364,7 @@ const VIEWS = {
       <h2 class="section-title">🏡 ${t('familyTitle')}</h2>
       <div class="card settings">
         <div class="setting"><div><b>${esc(Storage.family.name || '—')}</b><small>${t('familyHint')}</small></div></div>
-        <div class="setting"><div><b>${t('familyCode')}</b><div class="code-display small" dir="auto">${esc(Storage.family.code)}</div></div>
+        <div class="setting"><div><b>${t('familyCode')}</b>${codeBox(Storage.family.code, 'small')}</div>
           <button class="btn btn-small btn-ghost" data-action="copyCode">📋 ${t('copyCode')}</button></div>
         <div class="setting"><div><b>${t('addDevice')}</b><small>${t('addDeviceHint')}</small></div>
           <button class="btn btn-small btn-gold" data-action="shareJoin">📲 ${t('shareLink')}</button></div>
@@ -295,6 +372,25 @@ const VIEWS = {
           <button class="btn btn-small btn-ghost" data-action="inviteFamily">✉️ ${t('shareLink')}</button></div>
         <div class="setting"><div><b>${t('leaveFamily')}</b><small>${t('leaveFamilyHint')}</small></div>
           <button class="btn btn-small btn-ghost danger-text" data-action="leaveFamily">${t('leave')}</button></div>
+        <details class="delete-family">
+          <summary>${t('deleteFamily')}</summary>
+          <p>${t('deleteScope')}</p>
+          <button class="btn btn-small btn-ghost" data-action="exportData">${t('exportData')}</button>
+          <form data-form="delete">
+            <label class="field">${t('confirmCode')}
+              <input class="name-input" name="confirmation" type="password" autocomplete="off" required>
+            </label>
+            <button class="btn btn-red" type="submit">${t('deleteFamily')}</button>
+          </form>
+        </details>
+      </div>` : ''}
+      ${Storage.guest ? `
+      <h2 class="section-title">👋 ${t('guestTitle')}</h2>
+      <div class="card settings">
+        <div class="setting"><div><b>${t('saveGuest')}</b><small>${t('guestHint')}</small></div>
+          <button class="btn btn-small btn-gold" data-action="saveGuest">💾 ${t('saveGuest')}</button></div>
+        <div class="setting"><div><b>${t('clearGuest')}</b><small>${t('clearGuestHint')}</small></div>
+          <button class="btn btn-small btn-ghost danger-text" data-action="clearGuest">${t('clearGuest')}</button></div>
       </div>` : ''}
     </main>`;
   },
@@ -302,7 +398,7 @@ const VIEWS = {
   leaderboard: () => {
     const rows = standings();
     const medals = ['🥇', '🥈', '🥉'];
-    const games = [...S.history].reverse().slice(0, 30);
+    const games = S.history.filter(g => g.mode !== 'learn').reverse().slice(0, 30);
     return `
     ${topBar()}
     <main class="screen">
@@ -317,9 +413,9 @@ const VIEWS = {
             </tr></thead>
             <tbody>
               ${rows.map((r, i) => `
-                <tr class="clickable" data-action="profile" data-name="${esc(r.name)}">
+                <tr class="clickable" tabindex="0" data-action="profile" data-name="${esc(r.name)}">
                   <td class="medal">${medals[i] || i + 1}</td>
-                  <td class="who-cell"><span class="avatar">${r.avatar}</span>${esc(r.name)} <small>${rankOf(r.name).icon}</small></td>
+                  <td class="who-cell"><span class="avatar">${portrait(r)}</span>${esc(r.name)} <small class="rank-label">${rankOf(r.name).icon} ${t('rank_' + rankOf(r.name).id)}</small></td>
                   <td><b>${r.wins}</b></td><td>${r.games}</td><td>${r.points}</td><td>${r.best}</td>
                   <td>${r.answered ? Math.round((r.correct / r.answered) * 100) : 0}%</td>
                 </tr>`).join('')}
@@ -334,7 +430,7 @@ const VIEWS = {
               <div class="game-scores">
                 ${game.players.map((p) => `
                   <span class="game-chip ${(game.winners || []).includes(p.name) ? 'winner' : ''}">
-                    ${(game.winners || []).includes(p.name) ? '👑' : ''}${p.avatar} ${esc(p.name)} <b>${p.score}</b>
+                    ${(game.winners || []).includes(p.name) ? '👑' : ''}${portrait(p)} ${esc(p.name)} <b>${p.score}</b>
                   </span>`).join('')}
               </div>
             </div>`).join('')}
@@ -352,10 +448,10 @@ const VIEWS = {
     const have = new Set(badges.map((b) => b.id));
     const pct = (c, a) => (a ? Math.round((c / a) * 100) : 0);
     return `
-    ${topBar(true, 'leaderboard')}
+    ${topBar(true, S.profileFrom || "leaderboard")}
     <main class="screen narrow">
       <div class="card center profile-head">
-        <div class="big-avatar still">${avatar}</div>
+        <div class="big-avatar still">${portrait(player || { avatar })}</div>
         <h1>${esc(name)}</h1>
         <p class="rank-title">${rank.icon} ${t(`rank_${rank.id}`)}</p>
         <div class="xp"><div class="xp-fill" style="width:${Math.round(rank.progress * 100)}%"></div></div>
@@ -369,11 +465,15 @@ const VIEWS = {
           <div><b>${s.steals}</b><small>${t('steals')}</small></div>
         </div>
       </div>
+      ${player ? `<div class="card center">
+        ${revisit(name).length ? `<p>${t('sharedScreen')}</p><button class="btn btn-gold" data-action="practise">${icon('book')} ${t('revisit')}</button>` :
+          `<p>${t('noRevision')}</p><button class="btn btn-ghost" data-action="go" data-to="study">${t('mode_learn')}</button>`}
+      </div>` : ''}
       <h2 class="section-title">🏅 ${t('badges')} <small>${badges.length} / ${Badges.LIST.length}</small></h2>
       <div class="badge-grid">
         ${Badges.LIST.map((b) => `
           <div class="badge ${have.has(b.id) ? 'got' : ''}">
-            <span class="badge-icon">${b.icon}</span>
+            <span class="badge-icon">${badgeIcon(b)}</span>
             <b>${b.cat ? t('badge_cat', { cat: t(`cat_${b.cat}`) }) : t(`badge_${b.id}`)}</b>
             <small>${b.cat ? t('badgeHint_cat', { n: Badges.CAT_GOAL, cat: t(`cat_${b.cat}`) }) : t(`badgeHint_${b.id}`)}</small>
           </div>`).join('')}
@@ -384,7 +484,7 @@ const VIEWS = {
           const [c, a] = s.cats[cat] || [0, 0];
           return `
           <div class="bar-row">
-            <span class="bar-name">${Badges.CAT_ICONS[cat]} ${t(`cat_${cat}`)}</span>
+            <span class="bar-name">${subjectIcon(cat)} ${t(`cat_${cat}`)}</span>
             <div class="bar"><div class="bar-fill" style="width:${Math.min(100, (c / Badges.CAT_GOAL) * 100)}%"></div></div>
             <small class="mastery-num">${c} ✓${a ? ` · ${pct(c, a)}%` : ''}</small>
           </div>`;
@@ -420,7 +520,7 @@ const VIEWS = {
         ${q.options ? `<ul class="review-options">${q.options[lang].map((o, i) => `<li class="${i === q.answer ? 'right' : ''}">${i === q.answer ? '✓ ' : ''}${esc(o)}</li>`).join('')}</ul>` : ''}
         ${q.type === 'tf' ? `<p class="right">✓ ${answerText(q, lang)}</p>` : ''}
         <p class="review-explain">${esc(q.explain[lang])}</p>
-        <p class="source">📖 ${esc(q.source[lang])}</p>
+        ${citation(q,lang)}
       </div>`;
 
     const flagBlock = (q) => {
@@ -505,7 +605,7 @@ const VIEWS = {
         <p>${t('notEnoughBody', { n: verifiedTotal(), total: QUESTIONS.length })}</p>
         <div class="stack">
           <button class="btn btn-gold" data-action="go" data-to="review">${t('goReview')}</button>
-          <button class="btn btn-ghost" data-action="playUnverified">${t('playAnyway')}</button>
+          <button class="btn btn-ghost" data-action="go" data-to="settings">${t('settings')}</button>
         </div>
       </div>
     </main>`,
@@ -518,11 +618,12 @@ const VIEWS = {
     <main class="screen narrow">
       <div class="card center round-intro">
         <div class="rays"></div>
-        <div class="big-emoji zoom">${ROUND_ICONS[round.type]}</div>
+        <div class="big-emoji zoom">${roundIcon(round.type)}</div>
         <p class="round-kicker">${isFinal ? t('finalRound') : t('roundN', { n: S.game.r + 1, total: S.game.rounds.length })}</p>
         <h1>${t(`type_${round.type}`)}</h1>
         <p class="rules">${t(`rules_${round.type}`)}</p>
-        ${round.type === 'wager' ? `<p class="wager-cat">${t('wagerCategory')}: <b>${t(`cat_${round.cat}`)}</b></p>` : ''}
+        <p class="hint small">⏱️ ${paceNote(round.type)}</p>
+        ${round.type === 'challenge' ? `<p class="challenge-cat">${t('challengeCategory')}: <b>${round.cat === 'mixed' ? t('catMixed') : t(`cat_${round.cat}`)}</b></p>` : ''}
         <button class="btn btn-big btn-gold btn-glow" data-action="roundGo">${t('letsGo')}</button>
       </div>
     </main>`;
@@ -540,17 +641,22 @@ const VIEWS = {
     <main class="screen narrow">
       <div class="card center pass-card ${turn.golden ? 'golden' : ''}">
         <div class="rays"></div>
-        <p class="hint">${type === 'lightning' ? t('lightningTurn', { s: LIGHTNING_SECONDS[p.level] }) : t('questionN', { n: S.game.t + 1, total: curRound().turns.length })}</p>
-        <div class="big-avatar">${p.avatar}</div>
+        <p class="hint">${type === 'lightning' ? (paceSeconds('lightning', p.level) ? t('lightningTurn', { s: paceSeconds('lightning', p.level) }) : t('lightningRelaxedTurn')) : t('questionN', { n: S.game.t + 1, total: curRound().turns.length })}</p>
+        <div class="big-avatar">${portrait(p)}</div>
         <h1>${t('yourTurn', { name: esc(p.name) })}</h1>
         <p class="level-name">${stars(p.level)} ${t(`level${p.level}`)}</p>
+        ${S.game.t === 0 && type !== 'challenge' ? `<p class="rules">${type === "lightning" && S.game.pace === "relaxed" ? t("rules_tf_lightning") : t('rules_' + type)}</p><p class="hint small">${paceNote(type)}</p>` : ''}
         ${turn.golden ? `<p class="golden-banner">✨ ${t('goldenQuestion')} ✨</p>` : ''}
-        ${type === 'wager' ? `<p class="wager-cat">🎲 ${t('yourBet')}: <b>${S.game.bets[p.id]}</b>${jokers.shield ? ` · 🛡️ ${t('shieldReady')}` : ''}</p>` : `
-        <button class="joker ${turn.double ? 'armed' : ''}" data-action="toggleDouble" ${doubleAvailable ? '' : 'disabled'}>
+        ${type === 'challenge' ? `
+        <h2 class="tier-title">${t('chooseTier')}</h2>
+        <div class="tiers">${Object.keys(CHALLENGE_TIERS).map((id) => `
+          <button class="btn tier tier-${id}" data-action="chooseTier" data-value="${id}">
+            <b>${t(`tier_${id}`)}</b><small>${t(`tierInfo_${id}`)}</small></button>`).join('')}</div>` : `
+        <button class="joker ${turn.double ? 'armed' : ''}" data-action="toggleDouble" aria-pressed="${!!turn.double}" ${doubleAvailable ? '' : 'disabled'}>
           <span class="joker-icon">×2</span>
           <span>${turn.double ? t('doubleArmed') : doubleAvailable ? t('useDouble') : t('doubleUsed')}</span>
-        </button>`}
-        <button class="btn btn-big btn-gold btn-glow" data-action="ready">${t('ready')}</button>
+        </button>
+        <button class="btn btn-big btn-gold btn-glow" data-action="ready">${t('ready')}</button>`}
       </div>
     </main>`;
   },
@@ -564,43 +670,19 @@ const VIEWS = {
     ${gameTop()}
     ${scoreStrip(p.id)}
     <main class="screen wide">
-      <h2 class="board-title">${p.avatar} ${t('pickTile', { name: esc(p.name) })}</h2>
-      <div class="board-grid" style="grid-template-columns: auto repeat(${cols.length}, 1fr)">
+      <h2 class="board-title">${portrait(p)} ${t('pickTile', { name: esc(p.name) })}</h2>
+      <div class="board-grid" style="--columns:${cols.length};grid-template-columns: auto repeat(${cols.length}, 1fr)">
         <div></div>
-        ${cols.map((c) => `<div class="board-cat">${t(`cat_${c.cat}`)}</div>`).join('')}
+        ${cols.map((c) => `<div class="board-cat">${subjectIcon(c.cat)} ${t(`cat_${c.cat}`)}</div>`).join('')}
         ${[0, 1, 2].map((r) => `
           <div class="board-level">${stars(r + 1)}</div>
           ${cols.map((c, ci) => {
             const tile = c.tiles[r];
             if (!tile.qid || tile.used) return `<div class="tile done">${tile.used ? '✓' : ''}</div>`;
-            return `<button class="tile lvl-${tile.level}" data-action="pickTile" data-col="${ci}" data-row="${r}">${tilePoints(tile.level, p.level)}</button>`;
+            return `<button class="tile lvl-${tile.level}" aria-label="${t('cat_'+c.cat)} · ${t('level'+tile.level)} · ${tilePoints(tile.level,p.level)}" data-action="pickTile" data-col="${ci}" data-row="${r}">${tilePoints(tile.level, p.level)}</button>`;
           }).join('')}`).join('')}
       </div>
       <p class="hint">${t('boardHint')}</p>
-    </main>`;
-  },
-
-  wager: () => {
-    const g = S.game;
-    const round = curRound();
-    return `
-    ${gameTop()}
-    <main class="screen narrow">
-      <div class="card center">
-        <div class="big-emoji">🎲</div>
-        <h1>${t('placeBets')}</h1>
-        <p class="wager-cat">${t('wagerCategory')}: <b>${t(`cat_${round.cat}`)}</b></p>
-        <div class="bets">
-          ${S.players.map((p) => `
-            <div class="bet-row">
-              <span class="bar-name"><span class="avatar">${p.avatar}</span>${esc(p.name)}${g.jokers[p.id].shield ? ' 🛡️' : ''}</span>
-              <input type="range" min="0" max="${maxBet(p.id)}" step="5" value="${g.bets[p.id]}" data-input="bet" data-id="${p.id}" aria-label="${t('yourBet')}">
-              <b class="bet-value" id="bet-${p.id}">${g.bets[p.id]}</b>
-            </div>`).join('')}
-        </div>
-        <p class="hint">${t('betHint')}</p>
-        <button class="btn btn-big btn-gold" data-action="go" data-to="pass">${t('lockBets')}</button>
-      </div>
     </main>`;
   },
 
@@ -612,7 +694,7 @@ const VIEWS = {
     const lang = p.lang;
     const stealing = !!turn.stealer;
     const rv = turn.reveal;
-    const showTimer = !stealing && S.settings.timer && !rv;
+    const showTimer = !stealing && !rv && !!paceSeconds('question', 1);
 
     let prompt;
     if (q.type === 'who') {
@@ -671,19 +753,20 @@ const VIEWS = {
       }).join('');
     }
 
-    const fiftyAvailable = !stealing && !rv && !['tf', 'order'].includes(q.type) && g.jokers[turn.pid].fifty && turn.eliminated.length === 0;
+    const fiftyAvailable = !stealing && !rv && !turn.tier && !['tf', 'order'].includes(q.type) && g.jokers[turn.pid].fifty && turn.eliminated.length === 0;
     return `
     ${gameTop()}
     ${scoreStrip(p.id)}
     <main class="screen">
-      ${showTimer ? timerBar() : '<div class="timer-space"></div>'}
+      ${showTimer ? timerBar(true) : '<div class="timer-space"></div>'}
       <div class="card q-card ${turn.golden && !stealing ? 'golden' : ''}" dir="${dirOf(lang)}" lang="${lang}">
         <div class="q-head">
-          <span class="tag">${p.avatar} ${esc(p.name)}${stealing ? ` · 🙋 ${tr(lang, 'stealing')}` : ''}</span>
+          <span class="tag">${portrait(p)} ${esc(p.name)}${stealing ? ` · 🙋 ${tr(lang, 'stealing')}` : ''}</span>
           <span class="tag">${tr(lang, `cat_${q.cat}`)}</span>
           ${turn.double && !stealing ? '<span class="tag gold">×2</span>' : ''}
+          ${turn.tier ? `<span class="tag gold">${tr(lang, `tier_${turn.tier}`)} · ${CHALLENGE_TIERS[turn.tier].points}</span>` : ''}
           ${turn.golden && !stealing ? `<span class="tag gold">✨ ${tr(lang, 'golden')}</span>` : ''}
-          ${canSpeak(lang) ? `<button class="icon-btn small" data-action="readAloud" aria-label="${tr(lang, 'readAloud')}">🔊</button>` : ''}
+          ${canSpeak(lang) ? `<button class="icon-btn small" data-action="readAloud" aria-label="${tr(lang, 'readAloud')}">${icon('sound')}</button>` : ''}
           ${flagBtn(q.id)}
         </div>
         ${prompt}
@@ -706,7 +789,7 @@ const VIEWS = {
         <h1>${turn.result.timeout ? t('timeUp') : t('notQuite', { name: esc(p.name) })}</h1>
         <p class="steal-title">🙋 ${t('stealTitle', { pts: POINTS.steal })}</p>
         <div class="steal-grid">
-          ${others.map((o) => `<button class="steal-btn" data-action="steal" data-id="${o.id}"><span class="avatar">${o.avatar}</span>${esc(o.name)}</button>`).join('')}
+          ${others.map((o) => `<button class="steal-btn" data-action="steal" data-id="${esc(o.id)}"><span class="avatar">${portrait(o)}</span>${esc(o.name)}</button>`).join('')}
         </div>
         <button class="btn btn-ghost" data-action="noSteal">${t('showAnswer')}</button>
       </div>
@@ -737,9 +820,6 @@ const VIEWS = {
       banner = `<div class="big-emoji pop">👍</div><h1>${t('almost')}</h1><p class="points">+${earned.points}</p>`;
     } else {
       banner = `<div class="big-emoji">🤲</div><h1>${res.timeout ? t('timeUp') : t('niceTry')}</h1>`;
-      if (curRound().type === 'wager' && earned.points) {
-        banner += earned.shielded ? `<p class="points">🛡️ ${t('shieldSaved')}</p>` : `<p class="points lost">−${earned.points}</p>`;
-      }
     }
 
     const answerBlock = q.type === 'order'
@@ -760,12 +840,11 @@ const VIEWS = {
       <div class="card did-you-know" dir="${dirOf(lang)}" lang="${lang}">
         <h3>💡 ${tr(lang, 'didYouKnow')}</h3>
         <p>${esc(q.explain[lang])}</p>
-        <p class="source">📖 ${esc(q.source[lang])}</p>
-        ${S.review.verified[q.id] ? '' : `<p class="unverified-note">${tr(lang, 'unverifiedNote')}</p>`}
+        ${citation(q,lang)}
       </div>
       <div class="feedback-actions">
         <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ▶</button>
-        <button class="flag-link ${S.review.flags[q.id] ? 'on' : ''}" data-action="flag" data-id="${q.id}">⚑ ${S.review.flags[q.id] ? t('flaggedEdit') : t('reportQuestion')}</button>
+        <button lang="${lang}" class="flag-link ${S.review.flags[q.id] ? 'on' : ''}" data-action="flag" data-id="${q.id}">⚑ ${S.review.flags[q.id] ? t('flaggedEdit') : t('reportQuestion')}</button>
       </div>
     </main>`;
   },
@@ -781,10 +860,10 @@ const VIEWS = {
     ${gameTop()}
     ${scoreStrip(p.id)}
     <main class="screen narrow lightning">
-      ${timerBar(true)}
+      ${paceSeconds('lightning', p.level) ? timerBar(true) : '<div class="timer-space"></div>'}
       <div class="card q-card bolt ${flash ? `flash-${flash}` : ''}" dir="${dirOf(lang)}" lang="${lang}">
         <div class="q-head">
-          <span class="tag">⚡ #${turn.log.length + 1}</span>
+          <span class="tag">${portrait(p)} ${esc(p.name)} · #${turn.log.length + 1}</span>
           <span class="tag">${tr(lang, `cat_${q.cat}`)}</span>
           ${flagBtn(q.id)}
         </div>
@@ -815,41 +894,60 @@ const VIEWS = {
         <h1>${t('lightningDone', { name: esc(p.name), n: turn.right })}</h1>
         <p class="points pop">+${turn.points}</p>
       </div>
-      <div class="card bolt-log" dir="${dirOf(lang)}" lang="${lang}">
+      <details class="card bolt-log" dir="${dirOf(lang)}" lang="${lang}">
+        <summary>${tr(lang,'review')} (${turn.log.length})</summary>
         ${turn.log.map((l) => {
           const q = byId[l.qid];
           return `<div class="bolt-row ${l.correct ? 'right' : 'wrong'}">
             <span class="bolt-mark">${l.correct ? '✓' : '✗'}</span>
             <span class="bolt-text">${esc(q.q[lang])} <b>${tr(lang, q.answer ? 'true' : 'false')}</b>
-              ${l.correct ? '' : `<small>${esc(q.explain[lang])}</small>`}</span>
+              <small>${esc(q.explain[lang])}</small>${citation(q,lang)}</span>
             ${flagBtn(q.id, 'small')}
           </div>`;
         }).join('') || `<p class="hint">${t('noAnswers')}</p>`}
-      </div>
+      </details>
       <div class="feedback-actions">
         <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ▶</button>
       </div>
     </main>`;
   },
 
+  // Buzz-in states: waiting/retry (prompt + pads), answering (pads gone, choices in the buzzer's language), reveal.
   buzz: () => {
     const g = S.game;
     const turn = curTurn();
     const q = byId[turn.qid];
-    const langs = langsInPlay();
-    const [main, ...more] = langs;
     const buzzed = turn.buzzed && playerById(turn.buzzed);
     const res = turn.result;
+    const langs = langsInPlay();
+    const main = buzzed ? buzzed.lang : langs[0];
+    const more = langs.filter((l) => l !== main);
+    const state = res ? 'reveal' : buzzed ? 'answering' : turn.unlocked ? 'retry' : 'waiting';
     const optionCls = (i) => {
       if (res) return i === q.answer ? 'right' : turn.eliminated.includes(i) ? 'out' : 'dim';
       return turn.eliminated.includes(i) ? 'out' : '';
     };
     const winner = res?.pid && playerById(res.pid);
+    const options = (l, live) => `
+      <div class="options buzz-options" dir="${dirOf(l)}" lang="${l}">
+        ${turn.order.map((i, pos) => `
+          <button class="option opt-${pos} ${optionCls(i)}" ${live ? `data-action="buzzAnswer" data-value="${i}"` : 'tabindex="-1" aria-hidden="true"'} ${live && !turn.eliminated.includes(i) ? '' : 'disabled'}>
+            <span class="shape">${OPTION_SHAPES[pos]}</span><span>${esc(q.options[l][i])}</span>
+          </button>`).join('')}
+      </div>`;
+    const alt = more.length ? `
+      <details class="buzz-alt">
+        <summary>${t('buzzTranslation')}</summary>
+        ${more.map((l) => `<div dir="${dirOf(l)}" lang="${l}"><p class="q-alt">${esc(q.q[l])}</p>
+          <ol class="buzz-alt-list">${turn.order.map((i) => `<li class="${optionCls(i)}">${esc(q.options[l][i])}</li>`).join('')}</ol></div>`).join('')}
+      </details>` : '';
+    const relaxed = !paceSeconds('buzzWait', 1);
+    const timed = !relaxed && state !== 'reveal' && !(state === 'answering' && turn.untimed);
     return `
     ${gameTop()}
     ${scoreStrip(buzzed?.id || winner?.id)}
-    <main class="screen buzz-screen">
-      ${res ? '<div class="timer-space"></div>' : timerBar(true)}
+    <main class="screen buzz-screen buzz-${state}" data-buzz-state="${state}">
+      ${timed ? timerBar(true) : '<div class="timer-space"></div>'}
       <div class="card q-card" dir="${dirOf(main)}" lang="${main}">
         <div class="q-head">
           <span class="tag">🛎️ ${t('questionN', { n: g.t + 1, total: curRound().turns.length })}</span>
@@ -857,36 +955,35 @@ const VIEWS = {
           <span class="tag">${tr(main, `cat_${q.cat}`)}</span>
           ${flagBtn(q.id)}
         </div>
+        ${buzzed ? `<p class="buzz-who" role="status"><span class="avatar">${portrait(buzzed)}</span> ${tr(main, 'buzzAnswerNow', { name: `<bdi>${esc(buzzed.name)}</bdi>` })}</p>` : ''}
         <h2 class="q-text">${esc(q.q[main])}</h2>
-        ${more.map((l) => `<p class="q-alt" dir="${dirOf(l)}" lang="${l}">${esc(q.q[l])}</p>`).join('')}
+        ${state === 'answering' ? '' : more.map((l) => `<p class="q-alt" dir="${dirOf(l)}" lang="${l}">${esc(q.q[l])}</p>`).join('')}
+        ${turn.untimed && state === 'answering' ? `<p class="hint small">${tr(main, 'buzzUntimed')}</p>` : ''}
       </div>
-      <div class="options" dir="${dirOf(main)}" lang="${main}">
-        ${turn.order.map((i, pos) => `
-          <button class="option opt-${pos} ${optionCls(i)}" data-action="buzzAnswer" data-value="${i}" ${buzzed && !turn.eliminated.includes(i) ? '' : 'disabled'}>
-            <span class="shape">${OPTION_SHAPES[pos]}</span><span>${esc(q.options[main][i])}${more.map((l) => `<small class="opt-alt" lang="${l}">${esc(q.options[l][i])}</small>`).join('')}</span>
-          </button>`).join('')}
-      </div>
+      ${state === 'answering' ? options(main, true) + alt + (relaxed || turn.untimed ? `<button class="btn" data-action="buzzPass">${t('buzzPass')}</button>` : '') : state === 'reveal' ? options(main, false) : options(main, false).replace('buzz-options', 'buzz-options buzz-preview')}
       ${res ? `
         <div class="card center feedback buzz-result">
-          ${winner ? `<div class="big-emoji pop">${winner.avatar}</div><h1 class="good">${t('buzzWin', { name: esc(winner.name) })}</h1><p class="points pop">+${POINTS.buzz}</p>`
+          ${winner ? `<div class="big-emoji pop"><span class="avatar">${portrait(winner)}</span></div><h1 class="good">${t('buzzWin', { name: esc(winner.name) })}</h1><p class="points pop">+${POINTS.buzz}</p>`
             : `<div class="big-emoji">🤲</div><h1>${t('buzzNobody')}</h1>`}
           <div class="answer-box" dir="${dirOf(main)}" lang="${main}"><small>${tr(main, 'theAnswer')}</small><b>${esc(q.options[main][q.answer])}</b></div>
-          <p class="explain-small" dir="${dirOf(main)}" lang="${main}">💡 ${esc(q.explain[main])}</p>
+          ${more.map((l) => `<p class="q-alt" dir="${dirOf(l)}" lang="${l}">${esc(q.options[l][q.answer])}</p>`).join('')}
+          <p class="explain-small" dir="${dirOf(main)}" lang="${main}">💡 ${esc(q.explain[main])}</p>${citation(q,main)}
           <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ▶</button>
-        </div>` : `
+        </div>` : state === 'answering' ? '' : `
         <div class="buzz-dock">
-        <p class="buzz-status">${buzzed ? `🛎️ ${t('buzzAnswerNow', { name: esc(buzzed.name) })}` : turn.wrongFlash ? t('buzzAgain') : t('buzzTap')}</p>
+        <p class="buzz-status" role="status">${turn.wrongFlash ? t('buzzAgain') : t('buzzTap')}</p>
         <div class="buzz-pads pads-${S.players.length}">
           ${S.players.map((p) => {
             const lock = buzzLockLeft(turn, p);
             const out = turn.out.includes(p.id);
-            const state = out ? 'out' : turn.buzzed === p.id ? 'active' : turn.buzzed ? 'wait' : lock ? 'locked' : 'ready';
-            return `<button class="buzz-pad ${state}" data-buzz="${p.id}" ${state === 'ready' ? '' : 'disabled'}
-              style="--lock:${lock}ms"><span class="avatar">${p.avatar}</span><b>${esc(p.name)}</b>
-              ${state === 'locked' ? `<i class="lock-bar"></i><small>${stars(p.level)}</small>` : ''}${out ? '<small>✗</small>' : ''}</button>`;
+            const ps = out ? 'out' : lock ? 'locked' : 'ready';
+            return `<button class="buzz-pad ${ps}" data-buzz="${esc(p.id)}" ${ps === 'ready' ? '' : 'disabled'}
+              style="--player:${playerColour(p)};--lock:${lock}ms"><span class="avatar">${portrait(p)}</span><b><bdi>${esc(p.name)}</bdi></b>
+              ${ps === 'locked' ? `<i class="lock-bar"></i><small>${stars(p.level)}</small>` : ''}${out ? '<small>✗</small>' : ''}</button>`;
           }).join('')}
         </div>
-        ${!turn.unlocked && !turn.buzzed ? `<p class="hint small">${t('buzzHeadStart')}</p>` : ''}
+        ${!turn.unlocked ? `<p class="hint small">${t('buzzHeadStart')}</p>` : ''}
+        ${relaxed ? `<button class="btn" data-action="buzzSkip">${t('buzzSkip')}</button>` : ''}
         </div>`}
     </main>`;
   },
@@ -894,7 +991,7 @@ const VIEWS = {
   roundEnd: () => {
     const rows = ranked();
     const top = Math.max(1, ...rows.map((r) => r.score));
-    const wheel = S.settings.surprises;
+    const surprises = S.settings.surprises;
     return `
     ${gameTop()}
     <main class="screen narrow">
@@ -904,44 +1001,43 @@ const VIEWS = {
         <div class="bars">
           ${rows.map((r, i) => `
             <div class="bar-row">
-              <span class="bar-name">${i === 0 && r.score > 0 ? '👑' : ''}<span class="avatar">${r.avatar}</span>${esc(r.name)}</span>
+              <span class="bar-name">${i === 0 && r.score > 0 ? '👑' : ''}<span class="avatar">${portrait(r)}</span>${esc(r.name)}</span>
               <div class="bar"><div class="bar-fill grow" style="--w:${(r.score / top) * 100}%"></div></div>
               <b>${r.score}</b>
             </div>`).join('')}
         </div>
-        ${wheel ? `<button class="btn btn-big btn-gold btn-glow" data-action="openWheel">🎡 ${t('wheelCta')}</button>
-          <button class="link-btn dark" data-action="nextRound">${t('skipWheel')}</button>`
+        ${surprises ? `<button class="btn btn-big btn-gold btn-glow" data-action="openStars">${t('starsCta')}</button>
+          <button class="link-btn dark" data-action="nextRound">${t('skipStars')}</button>`
           : `<button class="btn btn-big btn-gold" data-action="nextRound">${t('nextRound')}</button>`}
       </div>
     </main>`;
   },
 
-  wheel: () => {
-    const g = S.game;
-    const w = g.wheel;
-    const p = playerById(w.pid);
-    const slice = 360 / WHEEL.length;
+  stars: () => {
+    const st = S.game.stars;
+    const p = playerById(st.pid);
+    const done = st.picked != null;
+    const prize = done ? st.prizes[st.picked] : null;
+    const star = '<img src="icons/star.svg" alt="">';
     return `
     ${gameTop()}
     ${scoreStrip(p.id)}
     <main class="screen narrow">
       <div class="card center">
-        <h1>🎡 ${t('wheelTitle', { name: esc(p.name) })}</h1>
-        <p class="hint">${t('wheelHint')}</p>
-        <div class="wheel-wrap">
-          <div class="wheel-pointer">▼</div>
-          <div class="wheel" id="wheel" style="transform: rotate(${w.angle}deg)">
-            ${WHEEL.map((seg, i) => `<span class="wheel-label" style="--a:${i * slice + slice / 2}deg">${WHEEL_ICONS[seg.id]}</span>`).join('')}
-          </div>
-          <button class="wheel-hub" data-action="spin" ${w.spinning || w.result ? 'disabled' : ''}>${p.avatar}</button>
+        <div class="big-avatar">${portrait(p)}</div>
+        <h1>${t('starsTitle', { name: esc(p.name) })}</h1>
+        <p class="hint">${t('starsHint')}</p>
+        <div class="mystery-stars">
+          ${st.prizes.map((_, i) => `
+            <button class="mystery-star ${st.picked === i ? 'picked' : ''}" data-action="pickStar" data-value="${i}" ${done ? 'disabled' : ''}>
+              ${star}<span>${t(`star${i + 1}`)}</span></button>`).join('')}
         </div>
-        ${w.result ? `
-          <div class="wheel-result pop" id="wheelResult">
-            <b dir="ltr">${WHEEL_ICONS[w.result.id]}</b>
-            <p>${t(`prize_${w.result.id}`, { name: esc(p.name) })}</p>
+        ${done ? `
+          <div class="star-result pop" id="starResult" role="status">
+            <p>${t(`prize_${prize.id}`, { name: esc(p.name) })}</p>
           </div>
           <button class="btn btn-big btn-gold" data-action="nextRound">${t('nextRound')} ▶</button>`
-          : `<button class="btn btn-big btn-gold btn-glow" data-action="spin" ${w.spinning ? 'disabled' : ''}>${t('spin')}</button>`}
+          : `<button class="link-btn dark" data-action="nextRound">${t('skipStars')}</button>`}
       </div>
     </main>`;
   },
@@ -957,7 +1053,7 @@ const VIEWS = {
       <div class="podium">
         ${podium.map((r) => `
           <div class="podium-col rank-${Math.min(r.rank, 3)}">
-            <div class="podium-avatar">${r.avatar}</div>
+            <div class="podium-avatar">${portrait(r)}</div>
             <div class="podium-name">${esc(r.name)}</div>
             <div class="podium-block ${height[Math.min(r.rank, 3)]}">
               <span class="podium-rank">${['🥇', '🥈', '🥉'][Math.min(r.rank, 3) - 1]}</span>
@@ -965,15 +1061,18 @@ const VIEWS = {
             </div>
           </div>`).join('')}
       </div>
-      <div class="champ-wrap">
-        <h1 class="champ">${t('champion')}</h1>
-        <p class="winner-names">${rows.filter((r) => r.rank === 1).map((r) => `${r.avatar} ${esc(r.name)}`).join(' & ')}</p>
-      </div>
-      ${rows.length > 3 ? `<div class="card others">${rows.slice(3).map((r) => `<div class="bar-row"><span class="bar-name"><span class="avatar">${r.avatar}</span>${esc(r.name)}</span><b>${r.score}</b></div>`).join('')}</div>` : ''}
+      ${rows[0].score ? `<div class="champ-wrap">
+        <h1 class="champ">${t(rows[1]?.rank === 1 ? 'sharedWin' : 'champion')}</h1>
+        <p class="winner-names">${rows.filter((r) => r.rank === 1).map((r) => `${portrait(r)} ${esc(r.name)}`).join(' & ')}</p>
+      </div>` : ''}
+      ${rows.length > 3 ? `<div class="card others">${rows.slice(3).map((r) => `<div class="bar-row"><span class="bar-name"><span class="avatar">${portrait(r)}</span>${esc(r.name)}</span><b>${r.score}</b></div>`).join('')}</div>` : ''}
       <div id="unlocks">${g.unlocked ? VIEWS.unlocks(g.unlocked) : ''}</div>
       <p class="hint light">${t('barakallah')}</p>
+      ${recap(gameOutcomes(g), rows)}
       <div class="stack">
         <button class="btn btn-big btn-gold" data-action="playAgain">${t('playAgain')}</button>
+        ${Storage.guest ? `<p class="hint light">${t('guestHint')}</p>
+        <button class="btn btn-ghost light" data-action="saveGuest">💾 ${t('saveGuest')}</button>` : ''}
         <div class="row">
           <button class="btn btn-ghost light" data-action="go" data-to="leaderboard">🏆 ${t('leaderboard')}</button>
           <button class="btn btn-ghost light" data-action="go" data-to="home">${t('home')}</button>
@@ -987,11 +1086,11 @@ const VIEWS = {
       <h3>🎖️ ${t('newBadges')}</h3>
       ${list.map((u) => `
         <div class="unlock-row">
-          <span class="avatar">${u.player.avatar}</span>
+          <span class="avatar">${portrait(u.player)}</span>
           <div>
             <b>${esc(u.player.name)}</b>
             ${u.rankUp ? `<div class="unlock-rank">${t('rankUp', { rank: `${u.rankUp.icon} ${t(`rank_${u.rankUp.id}`)}` })}</div>` : ''}
-            <div class="unlock-badges">${u.badges.map((b) => `<span class="badge-chip">${b.icon} ${b.cat ? t('badge_cat', { cat: t(`cat_${b.cat}`) }) : t(`badge_${b.id}`)}</span>`).join('')}</div>
+            <div class="unlock-badges">${u.badges.map((b) => `<span class="badge-chip">${badgeIcon(b)} ${b.cat ? t('badge_cat', { cat: t(`cat_${b.cat}`) }) : t(`badge_${b.id}`)}</span>`).join('')}</div>
           </div>
         </div>`).join('')}
     </div>` : ''),
@@ -1008,7 +1107,7 @@ const VIEWS = {
           ${seg('carLevel', S.carSetup.level, [['auto', t('carAuto')], ['1', stars(1)], ['2', stars(2)], ['3', stars(3)]])}
         </div>
         <div class="player-row">
-          ${S.players.map((p) => `<div class="player-pill dark"><span class="avatar">${p.avatar}</span><span>${esc(p.name)}</span></div>`).join('')}
+          ${S.players.map((p) => `<div class="player-pill dark"><span class="avatar">${portrait(p)}</span><span>${esc(p.name)}</span></div>`).join('')}
         </div>
         <button class="btn btn-big btn-gold btn-glow" data-action="startCar">${t('letsGo')}</button>
       </div>
@@ -1018,54 +1117,60 @@ const VIEWS = {
     const g = S.game;
     const c = g.car.cur;
     const q = byId[c.qid];
-    const lang = S.settings.uiLang;
+    const reading = g.mode !== 'car';
+    const lang = reading ? g.lang : S.settings.uiLang;
     let body;
     if (q.type === 'who') {
-      body = `<h2 class="q-text">${t('whoAmI')}</h2>
+      body = `<h2 class="q-text">${tr(lang,'whoAmI')}</h2>
         <ol class="clue-list">${q.clues[lang].slice(0, c.revealed ? 3 : c.cluesShown).map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
         ${!c.revealed && c.cluesShown < 3 ? `<button class="btn btn-small btn-ghost" data-action="carClue">💡 ${t('nextClue')}</button>` : ''}`;
     } else {
       body = `<h2 class="q-text">${esc(q.q[lang])}</h2>`;
     }
-    if (q.type === 'tf') body += `<p class="car-options">${t('true')} / ${t('false')}?</p>`;
+    if (q.type === 'tf') body += `<p class="car-options">${tr(lang,'true')} / ${tr(lang,'false')}?</p>`;
     if (q.type === 'mcq' || q.type === 'who') {
       body += `<ol class="car-options" type="A">${c.order.map((i) => `<li class="${c.revealed && i === q.answer ? 'right' : ''}">${esc(q.options[lang][i])}</li>`).join('')}</ol>`;
     }
     if (q.type === 'order') body += `<ul class="car-options">${c.order.map((i) => `<li>${esc(q.items[lang][i])}</li>`).join('')}</ul>`;
     return `
-    ${gameTop(`🚗 ${t('carMode')} · ${g.car.asked.length}`)}
-    ${scoreStrip(null)}
+    ${reading ? (g.reader ? topBar() : gameTop(t('mode_learn'))) : gameTop(`${icon('car')} ${t('carMode')} · ${g.car.asked.length}`)}
+    ${reading ? `<p class="hint">${t('learningN', { n: g.car.asked.length, total: g.car.asked.length + g.car.queue.length })}</p>` : scoreStrip(null)}
     <main class="screen narrow">
-      <div class="card q-card car-card">
+      <div class="card q-card car-card" lang="${lang}" dir="${dirOf(lang)}">
         <div class="q-head">
           <span class="tag">${stars(q.level)}</span>
-          <span class="tag">${t(`cat_${q.cat}`)}</span>
+          <span class="tag">${tr(lang,`cat_${q.cat}`)}</span>
+          ${reading ? `<button class="quiet" data-action="translateCard">${lang === 'ar' ? 'English' : 'عربي'}</button>` : ''}
+          ${reading && canSpeak(lang) ? `<button class="icon-btn" aria-label="${t('readAloud')}" data-action="readCard">${icon('sound')}</button>` : ''}
           ${flagBtn(q.id)}
         </div>
         ${body}
       </div>
       ${c.revealed ? `
-        <div class="card did-you-know">
-          <div class="answer-box"><small>${t('theAnswer')}</small><b>${esc(answerText(q, lang))}</b></div>
+        <div class="card did-you-know" lang="${lang}" dir="${dirOf(lang)}">
+          <div class="answer-box"><small>${tr(lang,'theAnswer')}</small><b>${esc(answerText(q, lang))}</b></div>
           <p>${esc(q.explain[lang])}</p>
-          <p class="source">📖 ${esc(q.source[lang])}</p>
+          ${citation(q,lang)}
         </div>
-        <p class="steal-title center">${t('whoGotIt')}</p>
+        ${reading ? `<div class="stack">
+          <button class="btn btn-gold" data-action="readingNext" data-value="yes">${t(g.reader ? 'mastered' : 'next')}</button>
+          ${g.reader ? `<button class="quiet" style="color:white" data-action="readingNext">${t('later')}</button>` : ''}
+        </div>` : `<p class="steal-title center">${t('whoGotIt')}</p>
         <div class="steal-grid">
-          ${S.players.map((p) => `<button class="steal-btn ${c.got.includes(p.id) ? 'picked' : ''}" data-action="carGot" data-id="${p.id}"><span class="avatar">${p.avatar}</span>${esc(p.name)}${c.got.includes(p.id) ? ' ✓' : ''}</button>`).join('')}
+          ${S.players.map((p) => `<button class="steal-btn ${c.got.includes(p.id) ? 'picked' : ''}" data-action="carGot" data-id="${esc(p.id)}"><span class="avatar">${portrait(p)}</span>${esc(p.name)}${c.got.includes(p.id) ? ' ✓' : ''}</button>`).join('')}
         </div>
         <div class="stack">
           <button class="btn btn-big btn-gold" data-action="carNext">${t('next')} ▶</button>
           <button class="link-btn" data-action="carFinish">🏁 ${t('carFinish')}</button>
-        </div>` : `
-        <div class="stack"><button class="btn btn-big btn-gold btn-glow" data-action="carReveal">👀 ${t('showTheAnswer')}</button></div>`}
+        </div>`}` : `
+        <div class="stack"><button class="btn btn-big btn-gold btn-glow" data-action="carReveal">${t('showTheAnswer')}</button></div>`}
     </main>`;
   },
 
   flagSheet: () => {
     const f = S.flagging;
     const q = byId[f.qid];
-    const lang = S.settings.uiLang;
+    const lang = f.lang || S.settings.uiLang;
     return `
       <div class="sheet-backdrop" data-action="closeFlag"></div>
       <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="${t('flagQuestion')}">
@@ -1074,14 +1179,20 @@ const VIEWS = {
         <p class="sheet-q" dir="${dirOf(lang)}">${esc(questionText(q, lang))} <span class="tag">${q.id}</span></p>
         <p class="hint">${t('flagWhy')}</p>
         <div class="reason-grid">
-          ${FLAG_REASONS.map((r) => `<button class="reason-chip ${f.reasons.includes(r) ? 'on' : ''}" data-action="flagReason" data-value="${r}">${FLAG_ICONS[r]} ${t(`flag_${r}`)}</button>`).join('')}
+          ${FLAG_REASONS.map((r) => `<button aria-pressed="${f.reasons.includes(r)}" class="reason-chip ${f.reasons.includes(r) ? 'on' : ''}" data-action="flagReason" data-value="${r}">${FLAG_ICONS[r]} ${t(`flag_${r}`)}</button>`).join('')}
         </div>
-        <textarea class="flag-input" data-input="flagNote" rows="2" maxlength="300" placeholder="${t('flagNotePh')}">${esc(f.note)}</textarea>
+        <textarea class="flag-input" aria-label="${t('flagNotePh')}" data-input="flagNote" rows="2" maxlength="300" placeholder="${t('flagNotePh')}">${esc(f.note)}</textarea>
         <div class="sheet-actions">
           ${f.existed ? `<button class="btn btn-ghost" data-action="unflag">${t('unflag')}</button>` : `<button class="btn btn-ghost" data-action="closeFlag">${t('cancel')}</button>`}
           <button class="btn btn-gold" data-action="saveFlag">⚑ ${t('saveFlag')}</button>
         </div>
         <p class="hint small">${t('flagSkipNote')}</p>
+        <details class="correction">
+          <summary>${t('correction')}</summary>
+          <p>${t('unsent')}</p>
+          <pre dir="ltr">${esc(correction(f))}</pre>
+          <button class="btn btn-ghost" data-action="copyCorrection">${t('copyCorrection')}</button>
+        </details>
       </div>`;
   },
 };

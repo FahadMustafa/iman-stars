@@ -1,8 +1,25 @@
-/* global S, VIEWS, Storage, Sound, FX, QUESTIONS, byId, QUICK_GAME, DEFAULT_SETTINGS, AVATARS, ROUND_ORDER */
+/* global S, VIEWS, Storage, Sound, FX, QUESTIONS, byId, QUICK_GAME, DEFAULT_SETTINGS, AVATARS, CHALLENGE_TIERS, migrateSettings */
 // What every button does, keyboard shortcuts, and starting the app.
 
 const ACTIONS = {
-  go: (d) => go(d.to),
+  go: (d) => {
+    const face = S.screen === 'portraits' && d.to === 'players' ? S.faceId : null;
+    if (S.screen === 'players' && d.to === 'home') {
+      if (!validRoster()) return;
+      S.onboard.onboarding = false;
+      saveProfiles();
+    }
+    if (S.onboard.busy) return;
+    if (Storage.guest && d.to === 'home') S.onboard.carry = null;
+    go(d.to);
+    if (face) {
+      [...app.querySelectorAll('[data-action="faces"]')].find(b => b.dataset.id === face)?.focus();
+      saveProfiles();
+    }
+  },
+  pauseGame: () => pauseGame(),
+  resumeGame: () => resumeGame(),
+  discardGame: () => discardGame(),
 
   toggleLang: () => {
     S.settings.uiLang = S.settings.uiLang === 'ar' ? 'en' : 'ar';
@@ -35,9 +52,34 @@ const ACTIONS = {
     render();
   },
 
-  cycleAvatar: (d) => {
-    const p = playerById(d.id);
-    p.avatar = AVATARS[(AVATARS.indexOf(p.avatar) + 1) % AVATARS.length];
+  about: () => {
+    S.aboutFrom = S.screen;
+    go('about');
+  },
+  launch: () => {
+    if (readSnapshot() && !['learn','car'].includes(S.settings.mode) && !confirm(t('discardConfirm'))) return;
+    switch (S.settings.mode) {
+      case 'car': return go('carSetup');
+      case 'learn': return go('study');
+      case 'full': return ACTIONS.startGame();
+      default: return ACTIONS.quickGame();
+    }
+  },
+  chooseMode: ({ value }) => {
+    S.settings.mode = value;
+    saveProfiles();
+    go('home');
+  },
+  editPlayer: ({ id }) => {
+    S.editing = S.editing === id ? null : id;
+    render();
+  },
+  faces: ({ id }) => {
+    S.faceId = id;
+    go('portraits');
+  },
+  pickFace: ({ value }) => {
+    playerById(S.faceId).avatar = AVATARS[Number(value)];
     saveProfiles();
     render();
   },
@@ -70,21 +112,20 @@ const ACTIONS = {
     render();
   },
 
-  startGame: () => startGame(false, null),
-  quickGame: () => startGame(false, QUICK_GAME),
-  playUnverified: () => startGame(true, S.lastPreset),
-  playAgain: () => (S.game?.mode === 'car' ? startCar() : startGame(S.lastAllowUnverified, S.lastPreset)),
+  startGame: () => startGame(null),
+  quickGame: () => startGame(QUICK_GAME),
+  playAgain: () => (S.game?.mode === 'car' ? startCar() : startGame(S.lastPreset)),
 
   quit: () => {
     if (confirm(t('quitConfirm'))) {
       S.game = null;
+      Storage.saveGame(null);
       go('home');
     }
   },
 
   roundGo: () => {
     const type = curRound().type;
-    if (type === 'wager') return go('wager');
     if (type === 'buzz') return startBuzz();
     go('pass');
   },
@@ -163,14 +204,21 @@ const ACTIONS = {
 
   lightning: (d) => lightningAnswer(d.value),
   buzzAnswer: (d) => buzzAnswer(d.value),
+  buzzPass: () => buzzAnswer(null),
+  buzzSkip: () => buzzReveal(),
 
-  openWheel: () => {
-    S.game.wheel = { pid: wheelPlayer().id, angle: 0, spinning: false, result: null };
-    go('wheel');
+  openStars: () => openStars(),
+  pickStar: (d) => pickStar(Number(d.value)),
+  chooseTier: (d) => {
+    const turn = curTurn();
+    if (turn.tier || !CHALLENGE_TIERS[d.value]) return; // first tap wins
+    turn.tier = d.value;
+    Sound.turn();
+    beginQuestion();
   },
-  spin: () => spinWheel(),
 
   profile: (d) => {
+    S.profileFrom = S.screen;
     S.profileName = d.name;
     go('profile');
   },
@@ -181,7 +229,7 @@ const ACTIONS = {
     S.reviewFilter = { ...S.reviewFilter, status: Object.keys(S.review.flags).length ? 'flagged' : 'all', limit: 40 };
     go('review');
   },
-  flag: (d) => openFlag(d.id),
+  flag: (d, el) => openFlag(d.id, el?.closest('[lang]')?.lang),
   flagReason: (d) => {
     const f = S.flagging;
     f.reasons = f.reasons.includes(d.value) ? f.reasons.filter((r) => r !== d.value) : [...f.reasons, d.value];
@@ -229,20 +277,8 @@ const ACTIONS = {
     saveReview();
     render();
   },
-  copyReport: async () => {
-    const text = flagReport();
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
-    FX.toast(`📋 ${t('copied')}`);
-  },
+  copyCorrection: () => copyText(correction(S.flagging), t('copyUnsent')),
+  copyReport: () => copyText(flagReport(), t('copyUnsent')),
   shareReport: async () => {
     try {
       await navigator.share({ title: t('title'), text: flagReport() });
@@ -274,7 +310,7 @@ const ACTIONS = {
     render();
   },
   exportData: () => {
-    const data = { app: 'iman-stars', version: 2, exportedAt: new Date().toISOString(), profiles: { players: S.players, settings: S.settings }, history: S.history, review: S.review };
+    const data = { app: 'iman-stars', version: 3, exportedAt: new Date().toISOString(), profiles: { players: S.players, settings: S.settings }, history: S.history, review: S.review };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
@@ -286,38 +322,97 @@ const ACTIONS = {
   // ---------- family ----------
 
   copyCode: () => copyText(Storage.family.code, `📋 ${t('copied')}`),
+  copyObCode: () => copyText(S.onboard.code, `📋 ${t('copied')}`),
+  // Private: the link carries the family code and opens this family's data. Warn before sending.
   shareJoin: () => {
     const f = Storage.family;
-    share(t('shareJoinText', { name: f.name, code: f.code }), joinLink(f.code));
+    if (!confirm(t('addDeviceWarn'))) return;
+    share(t('shareJoinText', { name: f.name }), joinLink(f.code));
+  },
+  revealCode: () => {
+    S.codeShown = !S.codeShown;
+    render();
+    if (S.codeShown) after(20000, () => { S.codeShown = false; render(); });
   },
   inviteFamily: () => share(t('inviteText'), siteLink()),
   leaveFamily: async () => {
     await Storage.sync();
     const unsent = Storage.pendingCount ? `\n\n⚠️ ${t('leaveUnsent')}` : '';
-    if (!confirm(t('leaveConfirm', { code: Storage.family.code }) + unsent)) return;
+    if (!confirm(t('leaveConfirm') + unsent)) return;
     Storage.leaveFamily();
+    resetFamily();
+  },
+
+  // ---------- guests ----------
+
+  // Play straight away: nothing is sent anywhere until they choose to save.
+  playGuest: async () => {
+    const { uiLang: lang, sound } = S.settings;
+    Storage.startGuest();
     S.game = null;
-    S.onboard = { ...S.onboard, name: '', code: '', joinCode: '', error: '', onboarding: false };
-    go('welcome');
+    const previous = await loadData(lang);
+    if (previous) return go('home');
+    S.players = guestPlayers(lang);
+    S.settings.sound = sound;
+    Sound.setEnabled(sound);
+    S.settings.uiLang = lang;
+    S.onboard.onboarding = true;
+    go('players');
+  },
+  // Carry the guests (and the game just finished, if any) into a family or this home's household.
+  saveGuest: async () => {
+    const games = Storage.guestData('history', []);
+    const players = S.players.map(({ id, name, avatar, level, lang, colour }) => ({ id, name, avatar, level, lang, colour }));
+    const carry = { players, settings: S.settings, game: games.at(-1) };
+    if (!S.cfg.multiFamily) {
+      if (!confirm(t('saveHomeConfirm'))) return;
+      const data = await Storage.destination('');
+      if (!data) return FX.toast(t('obErr_offline'));
+      if (!confirmNames(carry, data)) return;
+      Storage.endGuest();
+      S.game = null;
+      return finishCarry(carry, await loadData(S.settings.uiLang));
+    }
+    S.onboard = { ...S.onboard, carry, error: '', code: S.onboard.code || suggestCode() };
+    go('familyChoice');
+  },
+  clearGuest: () => {
+    if (!confirm(t('clearGuestConfirm'))) return;
+    Storage.clearGuest();
+    Storage.endGuest();
+    S.game = null;
+    S.onboard.carry = null;
+    S.players = [];
+    S.history = [];
+    S.review = normalizeReview({});
+    init();
   },
 
   // ---------- first-time setup ----------
 
   onboardLang: (d) => {
     S.settings.uiLang = d.value;
+    if (!S.onboard.code) S.onboard.code = suggestCode();
     if (S.cfg.multiFamily) return go('familyChoice');
-    // At home there's no family code: straight to choosing players.
+    S.players = defaultPlayers(d.value);
     S.onboard.onboarding = true;
     go('players');
   },
   onboardSuggest: () => {
-    S.onboard.code = suggestCode(S.settings.uiLang);
+    S.onboard.code = suggestCode();
     S.onboard.error = '';
     render();
   },
   onboardPlayersDone: () => {
+    if (!validRoster()) return;
+    const guestStart = S.onboard.onboarding && Storage.guest;
     saveProfiles();
     S.onboard.onboarding = false;
+    if (guestStart) {
+      startGame(QUICK_GAME);
+      if (S.screen === 'pass' && curRound().type === 'mcq') beginQuestion();
+      return;
+    }
     if (S.onboard.created) return go('familyReady');
     go('home');
   },
@@ -337,13 +432,30 @@ const ACTIONS = {
     render();
   },
 
+  studyLevel: ({ value }) => {
+    S.study = { ...S.study, level: value };
+    render();
+  },
+  startLearning: () => startLearning(),
+  practise: () => startLearning(S.profileName),
+  readingNext: ({ value }) => finishReading(value === 'yes'),
+  readCard: () => {
+    const c = S.game.car.cur;
+    speak(questionSpeech(byId[c.qid], S.game.lang, { ...c, eliminated: [] }), S.game.lang);
+  },
+  translateCard: () => {
+    S.game.lang = S.game.lang === 'ar' ? 'en' : 'ar';
+    stopSpeaking();
+    render();
+  },
+
   // ---------- car mode ----------
 
   carLevel: (d) => {
     S.carSetup.level = d.value;
     render();
   },
-  startCar: () => startCar(),
+  startCar: () => { if (!readSnapshot() || confirm(t('discardConfirm'))) startCar(); },
   carClue: () => {
     S.game.car.cur.cluesShown++;
     Sound.clue();
@@ -351,7 +463,7 @@ const ACTIONS = {
   },
   carReveal: () => {
     S.game.car.cur.revealed = true;
-    Sound.correct();
+    if (S.game.mode === 'car') Sound.correct();
     render();
   },
   carGot: (d) => {
@@ -381,7 +493,7 @@ async function importBackup(file) {
   if (!confirm(t('importConfirm', { n: data.history.length }))) return;
   if (data.profiles?.players?.length) {
     S.players = data.profiles.players;
-    S.settings = { ...DEFAULT_SETTINGS, ...data.profiles.settings };
+    S.settings = { ...DEFAULT_SETTINGS, ...migrateSettings(data.profiles.settings) };
     await Storage.save('profiles', { players: S.players, settings: S.settings });
   }
   const r = normalizeReview(data.review);
@@ -426,14 +538,15 @@ const AFTER_RENDER = {
     const shown = Date.now();
     if (!g.saved) {
       saveFinishedGame().then((unlocked) => {
-        if (!unlocked?.length) return;
-        after(Math.max(0, 4300 - (Date.now() - shown)), () => {
+        if (!unlocked?.length || g !== S.game || S.screen !== 'final') return;
+        after(FX.reduced ? 0 : Math.max(0, 4300 - (Date.now() - shown)), () => {
           const el = document.getElementById('unlocks');
           if (el) el.innerHTML = VIEWS.unlocks(unlocked);
           Sound.badge();
         });
       });
     }
+    if (FX.reduced) return;
     after(500, () => Sound.tick());
     after(1700, () => Sound.tick());
     after(1800, () => Sound.drumroll(1.3));
@@ -454,24 +567,54 @@ const AFTER_RENDER = {
   },
 };
 
+function validRoster() {
+  const names = new Set();
+  for (const [i, player] of S.players.entries()) {
+    const name = player.name.trim().normalize().toLowerCase();
+    if (!name || names.has(name)) {
+      document.getElementById('roster-error').textContent = t('invalidRoster');
+      app.querySelectorAll('[data-input="name"]')[i].focus();
+      return false;
+    }
+    names.add(name);
+  }
+  for (const player of S.players) player.name = player.name.trim();
+  return true;
+}
+
 // ---------- events ----------
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
+  // Buzz answers fire on pointer-down; only keyboard activation (detail 0) arrives here.
+  if (el.dataset.action === 'buzzAnswer' && e.detail) return;
   const action = ACTIONS[el.dataset.action];
   if (!action) return;
-  if (!['answer', 'lightning', 'buzzAnswer', 'spin'].includes(el.dataset.action)) Sound.tap();
+  if (!['answer', 'lightning', 'buzzAnswer', 'pickStar'].includes(el.dataset.action)) Sound.tap();
   action(el.dataset, el);
 });
 
 // Buzzers react on touch-down, not on release, so the fastest finger really wins.
+// Answers also go on press, so the release of a buzz never lands on a freshly mounted answer.
 document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
   const pad = e.target.closest('[data-buzz]');
   if (pad && !pad.disabled) {
     e.preventDefault();
     buzz(pad.dataset.buzz);
+    return;
   }
+  const opt = e.target.closest('[data-action="buzzAnswer"]');
+  if (opt && !opt.disabled) {
+    e.preventDefault();
+    buzzAnswer(opt.dataset.value);
+  }
+});
+// Enter/Space on a focused pad (keyboard clicks have detail 0).
+document.addEventListener('click', (e) => {
+  const pad = e.target.closest('[data-buzz]');
+  if (pad && !pad.disabled && !e.detail) buzz(pad.dataset.buzz);
 });
 
 let searchTimer = null;
@@ -480,11 +623,7 @@ document.addEventListener('input', (e) => {
   const kind = el.dataset.input;
   if (kind === 'name') {
     playerById(el.dataset.id).name = el.value;
-    saveProfiles();
-  }
-  if (kind === 'bet') {
-    S.game.bets[el.dataset.id] = Number(el.value);
-    document.getElementById(`bet-${el.dataset.id}`).textContent = el.value;
+    document.getElementById('roster-error').textContent = '';
   }
   if (kind === 'flagNote' && S.flagging) S.flagging.note = el.value;
   if (kind === 'obName') S.onboard.name = el.value;
@@ -507,6 +646,7 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   const kind = e.target.dataset.input;
+  if (kind === 'studyCat') S.study = { ...S.study, cat: e.target.value };
   if (kind === 'filterCat') {
     S.reviewFilter.cat = e.target.value;
     S.reviewFilter.limit = 40;
@@ -517,6 +657,11 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('submit', (e) => {
   const form = e.target.dataset.form;
+  if (form === 'delete') {
+    e.preventDefault();
+    deleteFamily(e.target);
+    return;
+  }
   if (form === 'create' || form === 'join') {
     e.preventDefault();
     if (!S.onboard.busy) (form === 'create' ? createFamily : joinFamily)();
@@ -525,6 +670,20 @@ document.addEventListener('submit', (e) => {
 
 // Keyboard: 1–4 answer, T/F in the lightning round, Esc closes the flag sheet.
 document.addEventListener('keydown', (e) => {
+  if (S.flagging && e.key === 'Tab') {
+    const nodes = document.querySelectorAll('#sheet button:not(:disabled), #sheet textarea, #sheet summary');
+    const visible = [...nodes].filter(node => node.getClientRects().length);
+    if (e.target === (e.shiftKey ? visible[0] : visible.at(-1))) {
+      e.preventDefault();
+      (e.shiftKey ? visible.at(-1) : visible[0])?.focus();
+    }
+    return;
+  }
+  if (e.target.matches('tr.clickable') && ['Enter', ' '].includes(e.key)) {
+    e.preventDefault();
+    e.target.click();
+    return;
+  }
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
     if (e.key === 'Escape' && S.flagging) closeFlag();
     return;
@@ -535,11 +694,12 @@ document.addEventListener('keydown', (e) => {
   }
   const n = Number(e.key);
   if (S.screen === 'lightning') {
+    if (e.repeat) return;
     if (e.key === '1' || e.key.toLowerCase() === 't') lightningAnswer('true');
     if (e.key === '2' || e.key.toLowerCase() === 'f') lightningAnswer('false');
     return;
   }
-  if ((S.screen === 'question' || S.screen === 'buzz') && n >= 1 && n <= 4) {
+  if (!e.repeat && (S.screen === 'question' || S.screen === 'buzz') && n >= 1 && n <= 4) {
     const btn = app.querySelectorAll('.options .option')[n - 1];
     if (btn && !btn.disabled) btn.click();
   }
@@ -554,7 +714,27 @@ window.addEventListener('beforeinstallprompt', (e) => {
   if (S.screen === 'home') render();
 });
 
+// A revealed family code hides again when the window loses focus.
+window.addEventListener('blur', () => {
+  if (S.codeShown) {
+    S.codeShown = false;
+    render();
+  }
+});
+
+// Interruptions: pause when the app is hidden, and save the exact time left if the page goes away.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && PLAY_SCREENS.includes(S.screen) && !S.flagging) pauseGame();
+});
+window.addEventListener('pagehide', () => checkpoint());
+window.addEventListener('resize', buzzNeedsScroll);
+document.fonts?.addEventListener('loadingdone', buzzNeedsScroll);
+
 Storage.onChange = () => {
+  if (Storage.needsFamily && !Storage.family && S.screen !== 'loading' && !Storage.guest) {
+    resetFamily();
+    return;
+  }
   if (['home', 'settings', 'leaderboard'].includes(S.screen)) render();
 };
 
@@ -572,8 +752,9 @@ async function copyText(text, done) {
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand('copy');
+    const copied = document.execCommand('copy');
     ta.remove();
+    if (!copied) return FX.toast(t('copyFailed'));
   }
   FX.toast(done);
 }
@@ -591,6 +772,34 @@ async function share(text, url) {
   copyText(`${text}\n${url}`, `📋 ${t('linkCopied')}`);
 }
 
+function resetFamily() {
+  S.game = null;
+  S.players = [];
+  S.history = [];
+  S.review = normalizeReview({});
+  applyLevelOverrides();
+  S.settings = { ...DEFAULT_SETTINGS, uiLang: S.settings.uiLang };
+  S.onboard = { name:'', code:'', joinCode:'', error:'', busy:false, onboarding:false };
+  S.reviewFilter = { level:'all', status:'all', cat:'all', search:'', limit:40 };
+  FX.hideToast();
+  go('welcome');
+}
+
+async function deleteFamily(form) {
+  if (!S.cfg.multiFamily || !Storage.family?.code || form.inert) return;
+  const code = form.elements.confirmation.value;
+  form.reset();
+  if (!sameCode(code, Storage.family.code)) return FX.toast(t('wrongCode'));
+  if (!confirm(t('deleteScope'))) return;
+  form.inert = true;
+  if (!(await Storage.deleteFamily(code))) {
+    form.inert = false;
+    return FX.toast(t('deleteRetry'));
+  }
+  resetFamily();
+  FX.toast(t('deleted'));
+}
+
 async function createFamily() {
   const o = S.onboard;
   o.error = '';
@@ -605,13 +814,17 @@ async function createFamily() {
     o.error = ['taken', 'short', 'slow'].includes(result) ? result : 'offline';
     return render();
   }
-  // A brand-new family: fresh players and settings in the language they chose.
-  S.players = defaultPlayers(S.settings.uiLang);
-  S.settings = { ...DEFAULT_SETTINGS, uiLang: S.settings.uiLang };
+  // A brand-new family: fresh players and settings in the language they chose, or the guests they played as.
+  const carry = o.carry;
+  o.carry = null;
+  S.players = carry ? carry.players : defaultPlayers(S.settings.uiLang);
+  S.settings = carry ? carry.settings : { ...DEFAULT_SETTINGS, uiLang: S.settings.uiLang };
   S.history = [];
   S.review = normalizeReview({});
   applyLevelOverrides();
   await Storage.save('profiles', { players: S.players, settings: S.settings });
+  if (carry?.game) S.history = await Storage.addGame(carry.game);
+  if (carry && !Storage.pendingCount && !Storage.temporary) Storage.clearGuest();
   o.onboarding = true;
   o.created = true;
   Sound.reward();
@@ -627,17 +840,32 @@ async function joinFamily() {
   }
   o.busy = true;
   render();
-  const found = await Storage.findFamily(o.joinCode.trim());
+  const code = o.joinCode.trim();
+  const found = await Storage.findFamily(code);
   o.busy = false;
   if (typeof found === 'string') {
     o.error = ['notfound', 'slow'].includes(found) ? found : 'offline';
     return render();
   }
   const lang = S.settings.uiLang;
-  Storage.useFamily({ code: o.joinCode.trim(), name: found.name });
+  const carry = o.carry;
+  if (carry && !confirm(t('saveJoinConfirm', { name: found.name || '—' }))) return render();
+  o.busy = true;
+  const data = await Storage.destination(code);
+  o.busy = false;
+  if (!data) {
+    o.error = 'offline';
+    return render();
+  }
+  if (carry && !confirmNames(carry, data)) return render();
+  if (Storage.pendingCount && !confirm(t('leaveUnsent'))) return render();
+  o.carry = null;
+  Storage.useFamily({ code, name: found.name });
+  Storage.cacheDestination(data);
   S.game = null;
-  const hadPlayers = await loadData(lang);
+  const hadPlayers = applyData(data.profiles, data.history, data.review, lang);
   o.joinCode = '';
+  if (carry) return finishCarry(carry, hadPlayers);
   if (!hadPlayers) {
     o.onboarding = true;
     return go('players');
@@ -645,6 +873,29 @@ async function joinFamily() {
   go('home');
   Sound.reward();
   FX.toast(`🏡 ${t('welcomeBack', { name: found.name })}`);
+}
+
+// Adds the guest game to the family or household just loaded, without replacing its roster.
+// Badges group by name, so same-named players are only merged when the family agrees.
+function confirmNames(carry, data) {
+  if (!carry.game) return true;
+  const known = new Set([...(data.profiles.players || []), ...data.history.flatMap(g => g.players || [])].map(p => p.name.trim()));
+  const same = carry.game.players.map(p => p.name).filter(name => known.has(name));
+  return !same.length || confirm(t('saveSameNames', { names: same.join('، ') }));
+}
+
+async function finishCarry(carry, hadPlayers) {
+  if (!hadPlayers) {
+    S.players = carry.players;
+    S.settings = carry.settings;
+    await Storage.save('profiles', { players: S.players, settings: S.settings });
+  }
+  if (carry.game) S.history = await Storage.addGame(carry.game);
+  if (!Storage.pendingCount && !Storage.temporary) Storage.clearGuest();
+  S.onboard.onboarding = !hadPlayers;
+  go(hadPlayers ? 'home' : 'players');
+  Sound.reward();
+  FX.toast(Storage.pendingCount ? t('pendingHint') : t('savedGuest'));
 }
 
 // A link like …#join=CODE (sent from another device) opens the join screen with the code filled in.
@@ -668,15 +919,14 @@ async function loadData(lang = S.settings.uiLang) {
     Storage.load('history', []),
     Storage.load('review', {}),
   ]);
+  return applyData(profiles, history, review, lang);
+}
+
+function applyData(profiles, history, review, lang) {
   const saved = profiles?.settings || {};
-  S.settings = { ...DEFAULT_SETTINGS, uiLang: lang, ...saved };
-  // Games saved before the new rounds existed get them switched on once.
-  if (saved.rounds && (!saved.v || saved.v < 2)) {
-    S.settings.rounds = ROUND_ORDER.filter((r) => [...saved.rounds, 'order', 'lightning', 'buzz'].includes(r));
-    S.settings.v = 2;
-  }
+  S.settings = { ...DEFAULT_SETTINGS, uiLang: lang, ...migrateSettings(saved) };
   const hadPlayers = !!profiles?.players?.length;
-  S.players = hadPlayers ? profiles.players : defaultPlayers(S.settings.uiLang);
+  S.players = hadPlayers ? profiles.players : (Storage.guest ? guestPlayers : defaultPlayers)(S.settings.uiLang);
   S.history = Array.isArray(history) ? history : [];
   S.review = normalizeReview(review);
   applyLevelOverrides();
@@ -687,20 +937,23 @@ async function loadData(lang = S.settings.uiLang) {
 async function init() {
   S.screen = 'loading';
   render();
+  await checkPublisherBank();
   S.cfg = await Storage.config();
   const joinCode = takeJoinLink();
   if (S.cfg.multiFamily) {
     if (joinCode && !sameCode(joinCode, Storage.family?.code)) {
+      if (Storage.guest || Storage.family?.code) await loadData();
       S.onboard.joinCode = joinCode;
       return go('familyJoin');
     }
-    if (!Storage.family?.code) return go('welcome');
+    if (!Storage.family?.code && !Storage.guest) return go('welcome');
   }
   const hadPlayers = await loadData();
+  if (Storage.guest) return go('home');
   // The family this device remembered no longer exists: start again.
   if (S.cfg.multiFamily && Storage.needsFamily) {
     Storage.leaveFamily();
-    return go('welcome');
+    return resetFamily();
   }
   if (!hadPlayers && !S.cfg.multiFamily) return go('welcome');
   go('home');

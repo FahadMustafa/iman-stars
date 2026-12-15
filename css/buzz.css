@@ -1,0 +1,51 @@
+/* Buzz-in states (iman-stars-644.17). Pads and choices never share the screen on small heights. */
+.buzz-screen { --buzz-ink: #172B30; --buzz-paper: #FFFAF0; --buzz-gold: #F2C14E; --buzz-teal: #0E3B3C; }
+.buzz-screen .q-card { background: var(--buzz-paper); color: var(--buzz-ink); }
+.buzz-screen .options .option { min-height: 56px; font-size: clamp(16px, 2.2vh + 6px, 21px); line-height: 1.5; }
+.buzz-screen .option:focus-visible, .buzz-pad:focus-visible, .buzz-alt summary:focus-visible { outline: 4px solid var(--buzz-gold); outline-offset: 3px; }
+
+/* Waiting / retry: the prompt and pads come first; choices preview only where everything fits. */
+.buzz-preview { display: none; }
+@media (min-height: 900px) and (min-width: 700px) {
+  .buzz-preview { display: grid; opacity: 0.75; }
+}
+
+/* Answering: the active player, the question and the choices in their language. */
+.buzz-answering .q-card { padding-block: 12px; }
+.buzz-answering .q-text { font-size: clamp(18px, 2.6vh + 4px, 26px); margin-block: 6px; }
+.buzz-who {
+  display: flex; align-items: center; gap: 8px; margin: 4px 0; padding: 4px 12px; width: fit-content;
+  border-radius: 999px; background: var(--buzz-gold); color: var(--buzz-ink); font-weight: 800;
+}
+.buzz-who .avatar { font-size: 24px; line-height: 1; }
+.buzz-who .avatar img, .buzz-who .avatar svg, .big-emoji .avatar img, .big-emoji .avatar svg { width: 1.4em; height: 1.4em; }
+.buzz-options { gap: 8px; }
+.buzz-alt { margin-top: 8px; color: #fff; }
+.buzz-alt summary { cursor: pointer; font-weight: 700; padding: 8px 4px; min-height: 44px; display: flex; align-items: center; }
+.buzz-alt > div { background: var(--buzz-paper); color: var(--buzz-ink); border-radius: 16px; padding: 8px 12px; margin-top: 4px; }
+.buzz-alt .q-alt { color: var(--buzz-ink); }
+.buzz-alt-list { margin: 4px 0 0; padding-inline-start: 20px; line-height: 1.6; }
+.buzz-alt-list .out { text-decoration: line-through; opacity: 0.6; }
+
+@media (max-height: 700px) {
+  .buzz-screen .q-head .tag:nth-child(3) { display: none; }
+  .buzz-screen .options .option { min-height: 48px; padding-block: 6px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .buzz-answering .buzz-options { grid-template-columns: 1fr 1fr; }
+  .buzz-pad { min-height: 64px; }
+}
+
+/* Answering keeps only what the player needs, so all choices fit inside the 8-second clock. */
+.buzz-answering .q-head { display: none; }
+.buzz-answering .q-card { margin-top: 8px; }
+.buzz-answering .timer { margin-top: 8px; }
+.buzz-screen.buzz-answering .options .option { min-height: 48px; padding-block: 8px; }
+@media (max-height: 760px) {
+  body:has(.buzz-answering) .score-strip { display: none; }
+  .buzz-answering .q-card { padding: 8px 16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  body:has(.buzz-answering) .score-strip { display: none; }
+  .buzz-answering .q-text { font-size: 18px; }
+}

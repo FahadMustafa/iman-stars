@@ -47,6 +47,9 @@ function ask(question) {
 async function main() {
   console.log('☁️  Publishing Iman Stars to Cloudflare Pages\n');
 
+  const build = spawnSync(process.execPath, [path.join(__dirname, 'build.js'), '--release'], { cwd: ROOT, stdio: 'inherit' });
+  if (build.status !== 0) process.exit(1);
+
   // 1. Logged in?
   if (!run('whoami', { quiet: true, allowFail: true }).out.match(/associated with the email|You are logged in/i)) {
     console.log('Opening the browser so you can log in to Cloudflare (free account)…');
@@ -119,8 +122,6 @@ async function main() {
   }
 
   // 5. Build and publish.
-  const build = spawnSync(process.execPath, [path.join(__dirname, 'build.js')], { cwd: ROOT, stdio: 'inherit' });
-  if (build.status !== 0) process.exit(1);
   const { out } = run(`pages deploy dist --project-name ${PROJECT} --branch main --commit-dirty=true`, { quiet: true });
   // The deploy link looks like https://<build>.<site>.pages.dev; the everyday link drops the build part.
   const url = out.match(/https:\/\/[^\s]+\.pages\.dev/g)?.pop() || '';

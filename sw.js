@@ -2,12 +2,32 @@
 // and falls back to the last copy saved on the device when there's no connection.
 const VERSION = 'dev'; // replaced with a timestamp by tools/build.js
 const CACHE = `imanstars-${VERSION}`;
-const FONTS = 'imanstars-fonts';
 const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/style.css',
+  'css/evening.css',
+  'css/buzz.css',
+  'js/art.js',
+  'js/learning.js',
+  'js/resume.js',
+  'css/fonts/baloo-2.woff2',
+  'css/fonts/tajawal-400.woff2',
+  'css/fonts/tajawal-500.woff2',
+  'css/fonts/tajawal-700.woff2',
+  'css/fonts/tajawal-800.woff2',
+  'icons/friend-0.svg',
+  'icons/friend-1.svg',
+  'icons/friend-2.svg',
+  'icons/friend-3.svg',
+  'icons/friend-4.svg',
+  'icons/friend-5.svg',
+  'icons/horizon.svg',
+  'icons/lantern.svg',
+  'icons/star.svg',
+  'icons/starlight.svg',
+  'icons/title.svg',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -22,6 +42,8 @@ const ASSETS = [
   'js/questions-more-2b.js',
   'js/questions-more-3a.js',
   'js/questions-more-3b.js',
+  'js/approvals.js',
+  'js/publisher.js',
   'js/i18n.js',
   'js/sound.js',
   'js/storage.js',
@@ -44,7 +66,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -64,24 +86,10 @@ async function networkFirst(request) {
   }
 }
 
-async function fontCache(request) {
-  const cache = await caches.open(FONTS);
-  const cached = await cache.match(request);
-  const fresh = fetch(request).then((res) => {
-    cache.put(request, res.clone());
-    return res;
-  }).catch(() => cached);
-  return cached || fresh;
-}
-
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(fontCache(request));
-    return;
-  }
   if (url.origin !== location.origin || url.pathname.includes('/api/')) return;
   event.respondWith(networkFirst(request));
 });
