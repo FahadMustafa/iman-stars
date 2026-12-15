@@ -2,6 +2,7 @@
 // and falls back to the last copy saved on the device when there's no connection.
 const VERSION = 'dev'; // replaced with a timestamp by tools/build.js
 const CACHE = `imanstars-${VERSION}`;
+const AUDIO_CACHE = 'imanstars-audio-v1';
 const ASSETS = [
   './',
   'index.html',
@@ -46,12 +47,14 @@ const ASSETS = [
   'js/publisher.js',
   'js/i18n.js',
   'js/sound.js',
+  'js/narrator.js',
   'js/storage.js',
   'js/badges.js',
   'js/fx.js',
   'js/game.js',
   'js/views.js',
   'js/actions.js',
+  'audio/index.json',
 ];
 
 self.addEventListener('install', (event) => {
@@ -66,10 +69,23 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== CACHE && k !== AUDIO_CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
+
+async function audioCacheFirst(request) {
+  const cache = await caches.open(AUDIO_CACHE);
+  const cached = await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
+  try {
+    const response = await fetch(request);
+    if (response.ok) cache.put(request, response.clone());
+    return response;
+  } catch {
+    return Response.error();
+  }
+}
 
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
@@ -91,5 +107,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== location.origin || url.pathname.includes('/api/')) return;
+  if (url.pathname.includes('/audio/') && url.pathname.endsWith('.mp3')) {
+    event.respondWith(audioCacheFirst(request));
+    return;
+  }
   event.respondWith(networkFirst(request));
 });

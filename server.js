@@ -23,6 +23,7 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.mp3': 'audio/mpeg',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
 };
@@ -107,7 +108,39 @@ async function handleApi(req, res, name) {
   }
 }
 
+function serveAudio(res, urlPath) {
+  const narrationDir = path.join(ROOT, '.narration');
+  if (urlPath === '/audio/index.json') {
+    const manifestPath = path.join(narrationDir, 'manifest.json');
+    fs.readFile(manifestPath, 'utf8', (err, text) => {
+      if (err) { res.writeHead(404); return res.end('Not found'); }
+      try {
+        const m = JSON.parse(text);
+        const compact = {};
+        for (const [qid, fields] of Object.entries(m.questions || {})) {
+          const { level, ...rest } = fields;
+          compact[qid] = rest;
+        }
+        res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-cache' });
+        res.end(JSON.stringify(compact));
+      } catch {
+        res.writeHead(500);
+        res.end('Bad narration manifest');
+      }
+    });
+    return;
+  }
+  const match = urlPath.match(/^\/audio\/([0-9a-f]{24}\.mp3)$/);
+  if (!match) { res.writeHead(404); return res.end('Not found'); }
+  fs.readFile(path.join(narrationDir, match[1]), (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': MIME['.mp3'], 'Cache-Control': 'public, max-age=31536000, immutable' });
+    res.end(data);
+  });
+}
+
 function serveStatic(req, res, urlPath) {
+  if (urlPath.startsWith('/audio/')) return serveAudio(res, urlPath);
   const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath).replace(/^\/+/, '');
   const file = path.normalize(path.join(ROOT, rel));
   // Never serve outside the project or the data folder directly.

@@ -164,7 +164,7 @@ const ACTIONS = {
     turn.cluesShown++;
     Sound.clue();
     render();
-    if (playerById(turn.pid).level === 1) readQuestion();
+    if (playerById(turn.pid).level === 1) readQuestion(null, { onlyClue: turn.cluesShown - 1 });
   },
   fifty: () => {
     const turn = curTurn();
@@ -175,7 +175,10 @@ const ACTIONS = {
     Sound.clue();
     render();
   },
-  readAloud: () => readQuestion(),
+  readAloud: () => {
+    if (typeof Narrator !== 'undefined' && Narrator.isPlaying()) return stopSpeaking(true);
+    readQuestion();
+  },
 
   orderPick: (d) => {
     const turn = curTurn();
@@ -440,8 +443,9 @@ const ACTIONS = {
   practise: () => startLearning(S.profileName),
   readingNext: ({ value }) => finishReading(value === 'yes'),
   readCard: () => {
+    if (typeof Narrator !== 'undefined' && Narrator.isPlaying()) return stopSpeaking(true);
     const c = S.game.car.cur;
-    speak(questionSpeech(byId[c.qid], S.game.lang, { ...c, eliminated: [] }), S.game.lang);
+    speakQuestion(byId[c.qid], S.game.lang, { ...c, eliminated: [] });
   },
   translateCard: () => {
     S.game.lang = S.game.lang === 'ar' ? 'en' : 'ar';
@@ -509,6 +513,13 @@ async function importBackup(file) {
 // ---------- after each render ----------
 
 const AFTER_RENDER = {
+  pass: () => {
+    const turn = curTurn();
+    const p = turn && playerById(turn.pid);
+    if (p?.lang === 'ar' && S.settings.readAloud && typeof Narrator !== 'undefined' && byId[turn.qid]) {
+      Narrator.prefetch(byId[turn.qid], turn);
+    }
+  },
   question: () => afterQuestionRender(),
 
   buzz: () => {
@@ -526,7 +537,7 @@ const AFTER_RENDER = {
       turn.spoken = true;
       const q = byId[turn.qid];
       const lang = S.settings.uiLang;
-      speak(`${q.q[lang]}. ${turn.order.map((i) => q.options[lang][i]).join('، ')}`, lang);
+      speakQuestion(q, lang, turn);
     }
   },
 

@@ -32,6 +32,14 @@ Flagging hides a question for the family and pauses the clock. Parents can undo,
 
 The correction preview omits names and notes. You can copy it to the clipboard while we confirm a destination for publisher reports.
 
+## Arabic narration
+
+Run `node tools/narration.js --level 3` to index approved questions through level 3 and count missing recordings. It makes no network requests. Add `--free --wait` to generate missing Achird clips (48 kbps mono MP3) one line at a time and resume after quota resets. The default level is 1.
+
+Generation needs FFmpeg, Google Cloud application default credentials and `~/.config/iman-stars/narration.json`. Set `project` to the Google Cloud project ID, `number` to its numeric ID as a string and `keyName` to the full resource name of its Gemini-only key. The tool checks that billing is disabled before each request.
+
+The local `.narration/` folder (gitignored) holds the manifest and MP3 files. `server.js` serves `/audio/` from `.narration/` locally, and `tools/build.js` bundles `dist/audio/index.json` plus all referenced MP3s for hosting (cached on demand in the service worker's persistent audio cache). English players continue using browser speech synthesis.
+
 ## Review and build
 
 Add bilingual questions to `js/questions*.js`. Register new files in `index.html` and `sw.js`.

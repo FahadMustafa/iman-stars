@@ -51,6 +51,7 @@ const Sound = (() => {
       enabled = value;
     },
     unlock: () => audio(),
+    context: () => audio(),
     tap: () => play(() => tone(880, 0, 0.25, 0.08)),
     correct: () => play(() => { tone(784, 0); tone(1047, 0.12, 1.1); }),
     wrong: () => play(() => tone(330, 0, 0.6, 0.12)),

@@ -1,4 +1,4 @@
-/* global QUESTIONS, I18N, Sound, Storage, FX, Badges */
+/* global QUESTIONS, I18N, Sound, Narrator, Storage, FX, Badges */
 // Game state, helpers and the rules of every round. Views live in views.js, buttons in actions.js.
 
 const AVATARS = ['🦁', '🐪', '🐎', '🦅', '🐢', '🐬', '🌙', '⭐', '🌴', '📘', '🕌', '🌸', '🦋', '🐝', '🍉', '🚀', '🐧', '🦒',
@@ -210,10 +210,12 @@ if ('speechSynthesis' in window) {
   speechSynthesis.onvoiceschanged = loadVoices;
 }
 const voiceFor = (lang) => voices.find((v) => v.lang.toLowerCase().startsWith(lang));
-const canSpeak = (lang) => S.settings.readAloud && 'speechSynthesis' in window && !!voiceFor(lang);
+const hasVoice = (lang) => 'speechSynthesis' in window && !!voiceFor(lang);
+const canNarrate = (lang) => lang === 'ar' && typeof Narrator !== 'undefined' && Narrator.available();
+const canSpeak = (lang) => S.settings.readAloud && (canNarrate(lang) || hasVoice(lang));
 
 function speak(text, lang, onDone) {
-  if (!canSpeak(lang)) return onDone?.();
+  if (!S.settings.readAloud || !hasVoice(lang)) return onDone?.();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   if (onDone) {
@@ -228,7 +230,24 @@ function speak(text, lang, onDone) {
   speechSynthesis.speak(u);
 }
 
-function stopSpeaking() {
+function speakQuestion(q, lang, turn, onDone, opts) {
+  if (!canSpeak(lang)) return onDone?.();
+  const fallbackText = opts?.onlyClue != null && q.type === 'who'
+    ? q.clues[lang][opts.onlyClue]
+    : questionSpeech(q, lang, turn);
+  if (canNarrate(lang)) {
+    Narrator.playQuestion(q, turn, {
+      onlyClue: opts?.onlyClue,
+      onDone,
+      onFallback: (done) => speak(fallbackText, lang, done),
+    });
+    return;
+  }
+  speak(fallbackText, lang, onDone);
+}
+
+function stopSpeaking(triggerDone = false) {
+  if (typeof Narrator !== 'undefined') Narrator.stop(triggerDone);
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 
@@ -680,11 +699,11 @@ function questionSpeech(q, lang, turn) {
   return `${intro}. ${options.join('، ')}`;
 }
 
-function readQuestion(onDone) {
+function readQuestion(onDone, opts) {
   const turn = curTurn();
   const q = byId[turn.qid];
   const lang = playerById(turn.stealer || turn.pid).lang;
-  speak(questionSpeech(q, lang, turn), lang, onDone);
+  speakQuestion(q, lang, turn, onDone, opts);
 }
 
 function nextTurn() {
@@ -802,6 +821,7 @@ function buzz(pid) {
   const p = playerById(pid);
   if (turn.buzzed || turn.result || turn.out.includes(pid) || buzzLockLeft(turn, p) > 0) return;
   stopTimer();
+  stopSpeaking();
   turn.buzzed = pid;
   turn.untimed = false;
   Sound.buzz();

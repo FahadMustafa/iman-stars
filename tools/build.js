@@ -21,6 +21,40 @@ for (const item of PUBLIC) fs.cpSync(path.join(ROOT, item), path.join(DIST, item
 
 if (release) validate('--release', '--generate');
 
+// Bundle approved Arabic narration clips + compact client index when local .narration/ exists.
+let audioSummary = '';
+const narrationDir = path.join(ROOT, '.narration');
+const narrationTool = path.join(__dirname, 'narration.js');
+if (fs.existsSync(narrationDir) && fs.existsSync(narrationTool)) {
+  const { plan } = require('./narration');
+  const bank = plan();
+  const audioDist = path.join(DIST, 'audio');
+  fs.mkdirSync(audioDist, { recursive: true });
+  const compact = {};
+  const clipIds = new Set();
+  for (const [qid, fields] of Object.entries(bank.questions)) {
+    const { level, ...rest } = fields;
+    compact[qid] = rest;
+    for (const val of Object.values(rest)) {
+      for (const id of Array.isArray(val) ? val : [val]) clipIds.add(id);
+    }
+  }
+  const missingClips = [];
+  let audioBytes = 0;
+  for (const id of clipIds) {
+    const src = path.join(narrationDir, `${id}.mp3`);
+    if (!fs.existsSync(src)) { missingClips.push(id); continue; }
+    fs.copyFileSync(src, path.join(audioDist, `${id}.mp3`));
+    audioBytes += fs.statSync(src).size;
+  }
+  if (missingClips.length) {
+    console.error(`✗ Missing ${missingClips.length} narration clip(s) in .narration/: ${missingClips.slice(0, 5).join(', ')}`);
+    process.exit(1);
+  }
+  fs.writeFileSync(path.join(audioDist, 'index.json'), JSON.stringify(compact));
+  audioSummary = `, ${clipIds.size} audio clips (${(audioBytes / 1024 / 1024).toFixed(1)} MB)`;
+}
+
 // A new cache name for every build, so phones pick up the update.
 const version = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
 const sw = path.join(DIST, 'sw.js');
@@ -48,10 +82,14 @@ fs.writeFileSync(path.join(DIST, '_headers'), [
   '  Cache-Control: no-cache',
   '/css/*',
   '  Cache-Control: no-cache',
+  '/audio/index.json',
+  '  Cache-Control: no-cache',
+  '/audio/*.mp3',
+  '  Cache-Control: public, max-age=31536000, immutable',
   '/*',
   '  X-Content-Type-Options: nosniff',
   '  Referrer-Policy: same-origin',
   '',
 ].join('\n'));
 
-console.log(`Built dist/ (version ${version}, ${questionFiles.length} question files)`);
+console.log(`Built dist/ (version ${version}, ${questionFiles.length} question files${audioSummary})`);

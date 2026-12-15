@@ -12,3 +12,6 @@ data/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Offline narration drafts and review audio
+.narration/
