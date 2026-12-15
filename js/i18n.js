@@ -39,7 +39,7 @@ const I18N = {
     returnHome: "العودة للبيت",
     sourceBtn: "المصدر",
     backToReview: "اختيار الأسئلة من الإعدادات",
-    firstNote: "الأسئلة مرفقة بمصادرها وما زالت قيد المراجعة.",
+    firstNote: "الأسئلة مرفقة بمصادرها وتنتظر مراجعة علمية مستقلة.",
     title: 'نجوم الإيمان',
     tagline: 'مسابقة العائلة الإسلامية',
     back: 'رجوع',
@@ -115,7 +115,7 @@ const I18N = {
     showing: 'عدد الأسئلة المعروضة: {n}',
 
     notEnoughTitle: 'الأسئلة المراجَعة لا تكفي',
-    publisherCount: 'راجع الناشر وأجاز {n} من أصل {total} سؤالًا. مراجعة الوالدين تخصّ عائلتكم فقط.',
+    publisherCount: 'أجاز الناشر {n} من أصل {total} سؤالًا للعب. مراجعة الوالدين تخصّ عائلتكم فقط.',
     notEnoughBody: 'راجعتم {n} من {total} سؤالًا. لا تكفي الأسئلة المتاحة لهذه الجولات ومستويات اللاعبين. راجعوا المزيد أو غيّروا الجولات في الإعدادات.',
     goReview: 'مراجعة الأسئلة',
 
@@ -468,7 +468,7 @@ const I18N = {
     returnHome: "Back home",
     sourceBtn: "Source",
     backToReview: "Choose questions in Settings",
-    firstNote: "Sources included. Content review is in progress.",
+    firstNote: "Sources included. Independent scholarly review is pending.",
     title: 'Iman Stars',
     tagline: 'The Family Islamic Quiz',
     back: 'Back',
@@ -544,7 +544,7 @@ const I18N = {
     showing: 'Showing {n} questions',
 
     notEnoughTitle: 'Not enough reviewed questions',
-    publisherCount: 'The publisher has approved {n} of {total} questions. Parent checks apply only to your family.',
+    publisherCount: 'The publisher has approved {n} of {total} questions for play. Parent checks apply only to your family.',
     notEnoughBody: 'You’ve checked {n} of {total} questions. There aren’t enough eligible questions for these rounds and levels. Check more questions or change the rounds in Settings.',
     goReview: 'Review questions',
 

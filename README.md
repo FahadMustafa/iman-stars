@@ -2,7 +2,7 @@
 
 A family Islamic quiz for two to six people sharing one screen. Each player chooses a level and a language, with Arabic as the default and English available throughout. Fiqh questions follow the Hanbali school. The game uses chimes and optional device speech.
 
-**This is a draft.** None of the 582 questions has recorded publisher approval yet. The draft lets families try the game and check references. Public release requires a qualified review of the questions, answers, translations and sources.
+**Question review.** On 15 December 2026, the publisher approved all 582 current questions for play in one decision. Independent scholarly review of the answers, translations and cited sources remains pending. Changes to a question invalidate its approval.
 
 ## Play at home
 

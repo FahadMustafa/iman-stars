@@ -22,7 +22,7 @@ function load() {
       setItem: (k, v) => { if (deny) throw new Error('denied'); mem[k] = String(v); },
       removeItem: (k) => { delete mem[k]; },
     },
-    fetch: async () => { throw new Error('offline in tests'); }, confirm: () => true, crypto: require('crypto').webcrypto,
+    fetch: async () => { throw new Error('offline in tests'); }, confirm: () => true, TextEncoder, crypto: require('crypto').webcrypto,
   });
   ctx.window = ctx; ctx.addEventListener = () => {}; ctx.matchMedia = () => ({ matches: false, addEventListener() {} });
   for (const [s, src] of sources) vm.runInContext(src, ctx, { filename: s });

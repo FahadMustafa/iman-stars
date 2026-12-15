@@ -13,7 +13,7 @@ const ctx = vm.createContext({
   console, setTimeout: (f) => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Promise, Date, Math, JSON,
   document: doc, window: {}, navigator: {}, location: { search: '', hash: '', pathname: '/' }, history: { replaceState() {} },
   localStorage: { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } },
-  fetch: async () => { throw new Error('offline in tests'); }, confirm: () => true, crypto: require('crypto').webcrypto,
+  fetch: async () => { throw new Error('offline in tests'); }, confirm: () => true, TextEncoder, crypto: require('crypto').webcrypto,
 });
 ctx.window = ctx; ctx.addEventListener = () => {}; ctx.matchMedia = () => ({ matches: false, addEventListener() {} });
 const scripts = fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/js\/[\w-]+\.js/g);
