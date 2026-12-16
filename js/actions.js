@@ -352,7 +352,7 @@ const ACTIONS = {
 
   // ---------- guests ----------
 
-  // Play straight away: nothing is sent anywhere until they choose to save.
+  // Play straight away: no game or family data is sent until they choose to save (anonymous question reports aside).
   playGuest: async () => {
     const { uiLang: lang, sound } = S.settings;
     Storage.startGuest();
