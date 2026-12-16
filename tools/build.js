@@ -95,4 +95,7 @@ fs.writeFileSync(path.join(DIST, '_headers'), [
   '',
 ].join('\n'));
 
+// Pages Functions run only for the page (www redirect) and the API, never for audio or other static files.
+fs.writeFileSync(path.join(DIST, '_routes.json'), JSON.stringify({ version: 1, include: ['/', '/api/*'], exclude: [] }));
+
 console.log(`Built dist/ (version ${version}, ${questionFiles.length} question files${audioSummary})`);
