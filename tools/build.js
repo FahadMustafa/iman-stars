@@ -5,7 +5,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
-const PUBLIC = ['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'js', 'icons'];
+const PUBLIC = ['index.html', 'manifest.webmanifest', 'sw.js', 'robots.txt', 'sitemap.xml', 'css', 'js', 'icons'];
 
 const release = process.argv.includes('--release');
 const validate = (...flags) => {
@@ -89,6 +89,9 @@ fs.writeFileSync(path.join(DIST, '_headers'), [
   '/*',
   '  X-Content-Type-Options: nosniff',
   '  Referrer-Policy: same-origin',
+  // Keep search engines on https://iman-stars.com; iman-stars.pages.dev stays playable (preview builds are noindex by default) for existing families.
+  'https://:project.pages.dev/*',
+  '  X-Robots-Tag: noindex',
   '',
 ].join('\n'));
 

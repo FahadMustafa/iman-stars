@@ -128,7 +128,7 @@ async function main() {
   const site = url.replace(/^https:\/\/[0-9a-f]+\./, 'https://') || `https://${PROJECT}.pages.dev`;
   state.url = site;
   saveState();
-  console.log(`\n✓ Published! Your game: ${site}`);
+  console.log(`\n✓ Published! Your game: https://iman-stars.com (also ${site})`);
   console.log('  On a phone, open it and choose "Add to Home Screen" to play offline.');
 }
 

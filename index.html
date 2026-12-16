@@ -13,17 +13,35 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="canonical" href="https://iman-stars.pages.dev/">
+  <link rel="canonical" href="https://iman-stars.com/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ar_SA">
   <meta property="og:locale:alternate" content="en_GB">
   <meta property="og:title" content="نجوم الإيمان | Iman Stars">
   <meta property="og:description" content="مسابقة إسلامية للعائلة على شاشة واحدة. A family quiz in Arabic and English.">
-  <meta property="og:url" content="https://iman-stars.pages.dev/">
-  <meta property="og:image" content="https://iman-stars.pages.dev/icons/share.png">
+  <meta property="og:url" content="https://iman-stars.com/">
+  <meta property="og:image" content="https://iman-stars.com/icons/share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="نجوم الإيمان | Iman Stars">
+  <meta property="og:site_name" content="نجوم الإيمان | Iman Stars">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "نجوم الإيمان",
+    "alternateName": "Iman Stars",
+    "url": "https://iman-stars.com/",
+    "description": "A free family Islamic quiz for one shared screen, in Arabic and English, with Hanbali fiqh.",
+    "inLanguage": ["ar", "en"],
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Any",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "image": "https://iman-stars.com/icons/share.png"
+  }
+  </script>
   <link rel="preload" href="css/fonts/tajawal-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/evening.css">
@@ -36,6 +54,11 @@
     <div class="crescent"></div>
   </div>
   <div id="app"></div>
+  <noscript>
+    <h1>نجوم الإيمان | Iman Stars</h1>
+    <p>مسابقة إسلامية مجانية للعائلة على شاشة واحدة، بالعربية والإنجليزية. فعّل JavaScript للعب.</p>
+    <p lang="en" dir="ltr">A free family Islamic quiz for one shared screen, in Arabic and English. Turn on JavaScript to play.</p>
+  </noscript>
   <div id="sheet" class="sheet" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <canvas id="confetti" aria-hidden="true"></canvas>

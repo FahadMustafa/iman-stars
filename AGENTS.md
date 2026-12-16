@@ -8,7 +8,7 @@ Family Islamic quiz for one shared screen (`نجوم الإيمان`). Arabic fi
 node server.js                    # local single-family server at http://localhost:5050 (saves to data/)
 node tools/validate-questions.js  # validate all question files (ids, types, bilingual fields, duplicates)
 node tools/build.js               # build dist/ for hosting and check index.html + sw.js include all question files
-node tools/deploy.js              # build + publish to Cloudflare Pages (https://iman-stars.pages.dev) via npx wrangler@4
+node tools/deploy.js              # build + publish to Cloudflare Pages (https://iman-stars.com, also https://iman-stars.pages.dev) via npx wrangler@4
 ```
 
 ## Architecture Overview

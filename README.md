@@ -48,6 +48,6 @@ Add bilingual questions to `js/questions*.js`. Register new files in `index.html
 - Each entry has an ID, SHA-256 fingerprint of both languages and the answer, type, category and base level, a precise source locator, a finding, a disposition (`pending`, `withheld` or `approved`) and an approval evidence reference. Recheck edited material before updating its fingerprint or evidence.
 - `node tools/validate-questions.js --generate` regenerates the draft approval list. `node tools/build.js` builds the playable draft in `dist/`. Keep this build private.
 - `node tools/build.js --release` checks for stale approvals and empty pools and includes only approved questions. The evidence files stay outside the build. Verify all modes and roster sizes with the approved inventory before publishing.
-- `node tools/deploy.js` runs the release build before contacting Cloudflare Pages. It can provision storage and offer to import the home household on first use.
+- `node tools/deploy.js` runs the release build before contacting Cloudflare Pages. It can provision storage and offer to import the home household on first use. The live site is https://iman-stars.com (Pages custom domain; `www` serves the same build). `iman-stars.pages.dev` still works for families already playing there but is `noindex`, and the canonical URL points search engines to the domain.
 
 Run the isolated checks with `for test in tools/test-*.js; do node "$test" || exit 1; done` in Bash.
