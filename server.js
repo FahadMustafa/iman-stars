@@ -30,6 +30,10 @@ const MIME = {
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
+// The Pages Function is an ES module; load it as one so both servers validate reports the same way.
+const reportSource = fs.readFileSync(path.join(ROOT, 'functions', 'api', 'report.js'), 'utf8');
+const reportModule = import(`data:text/javascript;base64,${Buffer.from(reportSource).toString('base64')}`);
+
 function storePath(name) {
   return path.join(DATA_DIR, `${name}.json`);
 }
@@ -76,6 +80,23 @@ function sendJson(res, status, value) {
 async function handleApi(req, res, name) {
   // At home there's only one family, so the app skips the family-code step.
   if (name === 'config') return sendJson(res, 200, { multiFamily: false });
+  if (name === 'report' && req.method === 'POST') {
+    // Same checks as the hosted endpoint; reports land in data/reports.json for node tools/reports.js --local.
+    const { parseReport } = await reportModule;
+    let report = null;
+    try {
+      report = parseReport(await readBody(req));
+    } catch {
+      /* falls through to 400 */
+    }
+    if (!report) return sendJson(res, 400, { error: 'Bad report' });
+    const file = path.join(DATA_DIR, 'reports.json');
+    const reports = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+    reports.push({ at: new Date().toISOString(), ...report });
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(reports, null, 2));
+    fs.renameSync(`${file}.tmp`, file);
+    return sendJson(res, 200, { ok: true });
+  }
   if (!(name in STORES)) return sendJson(res, 404, { error: 'Unknown store' });
 
   if (req.method === 'GET') return sendJson(res, 200, readStore(name));

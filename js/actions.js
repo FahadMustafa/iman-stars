@@ -238,6 +238,10 @@ const ACTIONS = {
     f.reasons = f.reasons.includes(d.value) ? f.reasons.filter((r) => r !== d.value) : [...f.reasons, d.value];
     FX.refreshSheet();
   },
+  flagSend: (d) => {
+    S.flagging[d.value] = !S.flagging[d.value];
+    FX.refreshSheet();
+  },
   saveFlag: () => saveFlag(),
   unflag: () => removeFlag(S.flagging.qid),
   closeFlag: () => closeFlag(),
@@ -751,6 +755,17 @@ Storage.onChange = () => {
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Fixed or new questions: look for a new version when the app comes back into view and every hour,
+  // then reload at the home screen (never mid-game) once the new version has taken over.
+  const checkUpdate = () => navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  setInterval(checkUpdate, 60 * 60 * 1000);
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return; // first install, nothing old is on screen
+    S.updateReady = true;
+    if (S.screen === 'home' && !S.flagging) location.reload();
+  });
 }
 
 // ---------- families ----------

@@ -19,13 +19,6 @@ Object.assign(I18N.en, {
 });
 
 // Detect changed material before showing an old result. This is a change detector, not an approval.
-function revisionOf(q) {
-  let hash = 0;
-  const content = reviewContent(q);
-  for (let i = 0; i < content.length; i++) hash = (Math.imul(31, hash) + content.charCodeAt(i)) | 0;
-  return hash.toString(36);
-}
-
 function outcome(id, state, pid) {
   const q = byId[id];
   return { id, cat: q.cat, revision: revisionOf(q), state, player: S.players.findIndex((p) => p.id === pid) };

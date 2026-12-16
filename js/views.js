@@ -1182,6 +1182,11 @@ const VIEWS = {
           ${FLAG_REASONS.map((r) => `<button aria-pressed="${f.reasons.includes(r)}" class="reason-chip ${f.reasons.includes(r) ? 'on' : ''}" data-action="flagReason" data-value="${r}">${FLAG_ICONS[r]} ${t(`flag_${r}`)}</button>`).join('')}
         </div>
         <textarea class="flag-input" aria-label="${t('flagNotePh')}" data-input="flagNote" rows="2" maxlength="300" placeholder="${t('flagNotePh')}">${esc(f.note)}</textarea>
+        <div class="reason-grid">
+          <button aria-pressed="${f.send}" class="reason-chip ${f.send ? 'on' : ''}" data-action="flagSend" data-value="send">📨 ${t('sendTeam')}</button>
+          ${f.send ? `<button aria-pressed="${f.sendNote}" class="reason-chip ${f.sendNote ? 'on' : ''}" data-action="flagSend" data-value="sendNote">📝 ${t('sendNote')}</button>` : ''}
+        </div>
+        ${f.send ? `<p class="hint small">${t('sendHint')}</p>` : ''}
         <div class="sheet-actions">
           ${f.existed ? `<button class="btn btn-ghost" data-action="unflag">${t('unflag')}</button>` : `<button class="btn btn-ghost" data-action="closeFlag">${t('cancel')}</button>`}
           <button class="btn btn-gold" data-action="saveFlag">⚑ ${t('saveFlag')}</button>

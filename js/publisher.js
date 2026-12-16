@@ -4,6 +4,14 @@ function reviewContent(q) {
     q.options, q.answer, q.explain, q.source]);
 }
 
+// Short content hash: changes whenever a question is edited (reports, flags and learning history use it).
+function revisionOf(q) {
+  let hash = 0;
+  const content = reviewContent(q);
+  for (let i = 0; i < content.length; i++) hash = (Math.imul(31, hash) + content.charCodeAt(i)) | 0;
+  return hash.toString(36);
+}
+
 const publisherIds = new Set();
 async function checkPublisherBank() {
   publisherIds.clear();
@@ -16,4 +24,4 @@ async function checkPublisherBank() {
     if (actual === hash) publisherIds.add(id);
   }));
 }
-if (typeof module !== 'undefined') module.exports = { reviewContent };
+if (typeof module !== 'undefined') module.exports = { reviewContent, revisionOf };

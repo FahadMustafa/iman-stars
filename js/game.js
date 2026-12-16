@@ -70,6 +70,7 @@ const S = {
   flagging: null,
   cfg: { multiFamily: false },
   onboard: { name: '', code: '', joinCode: '', error: '', busy: false, onboarding: false },
+  updateReady: false, // a new version (questions or fixes) is waiting; load it at the home screen
 };
 
 const app = document.getElementById('app');
@@ -175,7 +176,9 @@ function applyLevelOverrides() {
 }
 
 function isUsable(q) {
-  if (S.review.flags[q.id] || S.review.retired[q.id]) return false;
+  // A flag hides only the revision it was raised on, so a fixed question comes back.
+  const flag = S.review.flags[q.id];
+  if ((flag && (!flag.rev || flag.rev === revisionOf(q))) || S.review.retired[q.id]) return false;
   if (PUBLISHER.release && !publisherIds.has(q.id)) return false;
   if (!S.settings.verifiedOnly) return true;
   return !!S.review.verified[q.id];
@@ -337,6 +340,10 @@ function go(screen) {
 }
 
 function render() {
+  if (S.updateReady && S.screen === 'home') {
+    location.reload();
+    return;
+  }
   const lang = S.settings.uiLang;
   document.documentElement.lang = lang;
   document.documentElement.dir = dirOf(lang);
@@ -1094,6 +1101,8 @@ function openFlag(qid, displayLang) {
     reasons: existing ? [...existing.reasons] : [],
     note: existing?.note || '',
     existed: !!existing,
+    send: true,
+    sendNote: false,
   };
   pauseTimer();
   FX.openSheet();
@@ -1115,11 +1124,22 @@ function saveFlag() {
     reasons: f.reasons,
     note: f.note.trim(),
     by: prev?.by || currentPlayerName(),
+    rev: revisionOf(byId[f.qid]),
   };
   saveReview();
+  const sent = f.send && f.reasons.length > 0 && navigator.onLine;
+  if (sent) {
+    const note = f.sendNote ? f.note.trim() : '';
+    // shortcut: offline or failed reports are dropped (the family flag still works); queue them if reports go missing.
+    fetch('api/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...reportOf(f), ...(note ? { note } : {}) }),
+    }).catch(() => {});
+  }
   const qid = f.qid;
   closeFlag();
-  FX.toast(`⚑ ${t('flagSaved')}`, { label: t('undo'), fn: () => removeFlag(qid, prev) });
+  FX.toast(`⚑ ${t(sent ? 'flagSent' : 'flagSaved')}`, { label: t('undo'), fn: () => removeFlag(qid, prev) });
   if (S.screen !== 'question' && S.screen !== 'lightning' && S.screen !== 'buzz') render();
   else refreshFlagButtons();
 }
@@ -1141,13 +1161,14 @@ function refreshFlagButtons() {
 }
 
 // Deliberately omit notes, family credentials, names and history.
-function correction(f) {
+function reportOf(f) {
   const q = byId[f.qid];
-  return JSON.stringify({
+  return {
     id: q.id, revision: revisionOf(q), language: f.lang === 'en' ? 'en' : 'ar',
     reasons: FLAG_REASONS.filter(r => f.reasons.includes(r)),
-  });
+  };
 }
+const correction = (f) => JSON.stringify(reportOf(f));
 
 function flagReport() {
   return Object.entries(S.review.flags).filter(([qid]) => Object.hasOwn(byId,qid))

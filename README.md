@@ -28,9 +28,11 @@ Clearing scores keeps profiles and notes. Leaving removes the family from this b
 
 Cloudflare changes can take time to propagate, and a device may retain its copy until it reconnects. Exported backups remain with whoever downloaded them.
 
-Flagging hides a question for the family and pauses the clock. Parents can undo, change its level or retire it in Settings. **Reviewed questions only** adds a family filter without granting publisher approval.
+Flagging hides that version of a question for the family and pauses the clock. Once the question is edited, it plays again. Parents can undo, change its level or retire it in Settings. **Reviewed questions only** adds a family filter without granting publisher approval.
 
-The correction preview omits names and notes. You can copy it to the clipboard while we confirm a destination for publisher reports.
+**Reports to the team.** Saving a flag also sends an anonymous report to `/api/report` unless the player turns it off. The report contains the question ID, revision, language and reasons, plus the note only when the player ticks **Include my note**. It never includes names, the family code or the IP address. Each device can send 30 reports an hour, counted under its IP address for one hour (as wrong family codes already are). Reports sent offline are dropped, but the family flag still applies. `node tools/reports.js` lists them by question; use `--local` for `data/reports.json` from `node server.js`. A report on an older revision is marked stale. To fix a question, edit it, get publisher approval again and deploy.
+
+**Updates.** Open apps check for a new version when they come back into view and every hour. The new version loads at the home screen, never mid-game.
 
 ## Arabic narration
 
