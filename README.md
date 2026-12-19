@@ -2,21 +2,21 @@
 
 **[iman-stars.com](https://iman-stars.com)** turns family night into an Islamic quiz show. Two to six players share one screen, and each picks their own level and language: Arabic by default, English throughout. Grandparents and young children can play in the same game.
 
-- **582 questions** on the Quran, the prophets, the seerah, the Companions, aqeedah, worship, fiqh (Hanbali), adab and sacred places, at three levels
-- **Four kinds of question**: pick the answer, true or false, "who am I?" with clues, and put events in order
-- **Game-show rounds**: Lightning, Buzz-in, golden questions that double the score, and a Final Challenge where each player chooses how hard to go
-- **Cast to the TV**: open `/tv` on a Smart TV or laptop, pair a phone with a QR code, and the phone becomes the shared controller
-- **Arabic narration** reads the questions aloud; English uses the device's voice
-- **Learn together** and **Car mode** for discussion without scores, and practice on the questions each player missed
+- 582 questions on the Quran, the prophets, the seerah, the Companions, aqeedah, worship, fiqh (Hanbali), adab and sacred places, at three levels
+- Four kinds of question: pick the answer, true or false, "who am I?" with clues, and put events in order
+- Game-show rounds: Lightning, Buzz-in, golden questions that double the score, and a Final Challenge where each player chooses how hard to go
+- Cast to the TV: open `/tv` on a Smart TV or laptop, pair a phone with a QR code, and the phone becomes the shared controller
+- Arabic narration reads the questions aloud; English uses the device's voice
+- Learn together and Car mode for discussion without scores, and practice on the questions each player missed
 - Installs as an app and plays offline. No sign-up: a family code keeps your players and history across devices
 
-[**Play now at iman-stars.com →**](https://iman-stars.com)
+[**Play now at iman-stars.com**](https://iman-stars.com)
 
 The game uses chimes and no music. **Question review:** on 15 December 2026, the publisher approved all 582 current questions for play in one decision. Independent scholarly review of the answers, translations and cited sources remains pending. Changes to a question invalidate its approval.
 
 ## Contributing
 
-Spotted a wrong answer, a weak source or a clumsy translation? [Open a content correction](https://github.com/FahadMustafa/iman-stars/issues/new/choose) with the question text and a source, or use the flag button in the game. Code changes come as pull requests; read [CONTRIBUTING](https://github.com/FahadMustafa/.github/blob/main/CONTRIBUTING.md) and the question rules under Review and build below. `npm run check`, `npm test` and `npm run build` must pass (Node 26, no dependencies to install).
+To report a wrong answer, a weak source or a clumsy translation, [open a content correction](https://github.com/FahadMustafa/iman-stars/issues/new/choose) with the question text and a source, or use the flag button in the game. Code changes come as pull requests; read [CONTRIBUTING](https://github.com/FahadMustafa/.github/blob/main/CONTRIBUTING.md) and the question rules under Review and build below. `npm run check`, `npm test` and `npm run build` must pass (Node 26, no dependencies to install).
 
 ## Licence
 
@@ -28,7 +28,7 @@ Spotted a wrong answer, a weak source or a clumsy translation? [Open a content c
 
 Run `node server.js` and open http://localhost:5050, or double-click `start.bat` on Windows. The server needs no npm packages and saves one household in `data/`. For testing, point `DATA_DIR` at a temporary folder. Set `HOST=0.0.0.0` if you want another device on your home Wi-Fi (such as a TV or phone) to reach the local server.
 
-**Cast to TV.** Open `/tv` on a Smart TV browser, a laptop plugged into HDMI, or a tablet propped up on the table. Scan the QR code with a phone (or tap the TV button in the top bar and enter the 4-character code) to use the phone as a shared controller while the TV shows a 10-foot stage with chimes and narration. Your family code and history stay on the phone; the room relay keeps no family data and locks the room to the paired phone. For Apple TV or browserless Chromecasts, mirror your screen with AirPlay or Cast Screen instead.
+**Cast to TV.** Open `/tv` on a Smart TV browser, a laptop plugged into HDMI, or a tablet propped up on the table. Scan the QR code with a phone, or tap the TV button in the top bar and enter the 4-character code. The phone becomes the shared controller, and the TV shows a 10-foot stage with chimes and narration. Your family code and history stay on the phone; the room relay keeps no family data and locks the room to the paired phone. For Apple TV or browserless Chromecasts, mirror your screen with AirPlay or Cast Screen instead.
 
 Choose **Play now** to start a guest game. Edit the two nicknames or add players, then start. A guest can keep playing locally or transfer the latest result to a family. Export a backup first to keep earlier guest games and notes.
 
@@ -52,7 +52,9 @@ Cloudflare changes can take time to propagate, and a device may retain its copy 
 
 Flagging hides that version of a question for the family and pauses the clock. Once the question is edited, it plays again. Parents can undo, change its level or retire it in Settings. **Reviewed questions only** adds a family filter without granting publisher approval.
 
-**Reports to the team.** Saving a flag also sends an anonymous report to `/api/report` unless the player turns it off. The report contains the question ID, revision, language and reasons, plus the note only when the player ticks **Include my note**. It never includes names, the family code or the IP address. Each device can send 30 reports an hour, counted under its IP address for one hour (as wrong family codes already are). Reports sent offline are dropped, but the family flag still applies. `node tools/reports.js` lists them by question; use `--local` for `data/reports.json` from `node server.js`. A report on an older revision is marked stale. To fix a question, edit it, get publisher approval again and deploy.
+**Reports to the team.** Saving a flag also sends an anonymous report to `/api/report` unless the player turns it off. The report contains the question ID, revision, language and reasons, plus the note only when the player ticks **Include my note**. It never includes names, the family code or the IP address.
+
+Each device can send 30 reports an hour, counted under its IP address for one hour (as wrong family codes already are). Reports sent offline are dropped, but the family flag still applies. `node tools/reports.js` lists them by question; use `--local` for `data/reports.json` from `node server.js`. A report on an older revision is marked stale. To fix a question, edit it, get publisher approval again and deploy.
 
 **Updates.** Open apps check for a new version when they come back into view and every hour. The new version loads at the home screen, never mid-game.
 
