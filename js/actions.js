@@ -22,7 +22,7 @@ const ACTIONS = {
   discardGame: () => discardGame(),
 
   toggleLang: () => {
-    S.settings.uiLang = S.settings.uiLang === 'ar' ? 'en' : 'ar';
+    setUiLang(S.settings.uiLang === 'ar' ? 'en' : 'ar');
     saveProfiles();
     render();
   },
@@ -36,7 +36,8 @@ const ACTIONS = {
   setSetting: (d) => {
     const raw = d.value;
     const value = raw === 'true' ? true : raw === 'false' ? false : /^\d+$/.test(raw) ? Number(raw) : raw;
-    S.settings[d.key] = value;
+    if (d.key === 'uiLang') setUiLang(value);
+    else S.settings[d.key] = value;
     if (d.key === 'sound') Sound.setEnabled(value);
     saveProfiles();
     render();
@@ -232,7 +233,7 @@ const ACTIONS = {
     S.reviewFilter = { ...S.reviewFilter, status: Object.keys(S.review.flags).length ? 'flagged' : 'all', limit: 40 };
     go('review');
   },
-  flag: (d, el) => openFlag(d.id, el?.closest('[lang]')?.lang),
+  flag: (d, el) => openFlag(d.id, d.lang || el?.closest('[lang]')?.lang),
   flagReason: (d) => {
     const f = S.flagging;
     f.reasons = f.reasons.includes(d.value) ? f.reasons.filter((r) => r !== d.value) : [...f.reasons, d.value];
@@ -555,7 +556,7 @@ const AFTER_RENDER = {
     if (young && !turn.spoken) {
       turn.spoken = true;
       const q = byId[turn.qid];
-      const lang = S.settings.uiLang;
+      const lang = langsInPlay()[0] || S.settings.uiLang;
       speakQuestion(q, lang, turn);
     }
   },
@@ -934,7 +935,7 @@ function confirmNames(carry, data) {
   if (!carry.game) return true;
   const known = new Set([...(data.profiles.players || []), ...data.history.flatMap(g => g.players || [])].map(p => p.name.trim()));
   const same = carry.game.players.map(p => p.name).filter(name => known.has(name));
-  return !same.length || confirm(t('saveSameNames', { names: same.join('، ') }));
+  return !same.length || confirm(t('saveSameNames', { names: same.join(S.settings.uiLang === 'ar' ? '، ' : ', ') }));
 }
 
 async function finishCarry(carry, hadPlayers) {

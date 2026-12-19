@@ -72,6 +72,7 @@ function seg(action, current, items, extra = '') {
 }
 
 const count = (list) => (Array.isArray(list) ? list.length : 0); // paused-game snapshots come from storage
+const nextArrow = () => (S.settings.uiLang === 'ar' ? '◀' : '▶');
 
 const flagBtn = (qid, cls = '') => `<button class="flag-btn ${cls} ${S.review.flags[qid] ? 'on' : ''}" data-action="flag" data-id="${qid}" aria-label="${t('flagQuestion')}" title="${t('flagQuestion')}">${icon('flag')}</button>`;
 
@@ -221,7 +222,7 @@ const VIEWS = {
           <button class="btn btn-small btn-ghost" data-action="copyCode">📋 ${t('copyCode')}</button>
           <button class="btn btn-small btn-ghost" data-action="shareJoin">📲 ${t('addDevice')}</button>
         </div>
-        <button class="btn btn-big btn-gold btn-glow" data-action="onboardFinish">${t('obStart')} ▶</button>
+        <button class="btn btn-big btn-gold btn-glow" data-action="onboardFinish">${t('obStart')} ${nextArrow()}</button>
       </div>
     </main>`;
   },
@@ -815,26 +816,26 @@ const VIEWS = {
     const turn = curTurn();
     const q = byId[turn.qid];
     const p = playerById(turn.pid);
-    const lang = p.lang;
     const res = turn.result;
     const stealer = turn.steal && playerById(turn.steal.pid);
+    const lang = (stealer || p).lang;
     const earned = turn.earned || {};
 
     let banner;
     if (res.correct) {
       banner = `
         <div class="big-emoji pop">${turn.golden ? '💛' : '🌟'}</div>
-        <h1 class="good">${t('correct', { name: esc(p.name) })}</h1>
-        <p class="points pop">+${num(earned.points)}${earned.bonus ? ` <span class="bonus">+${num(earned.bonus)} 🔥 ${t('streakBonus')}</span>` : ''}</p>
-        ${turn.golden ? `<p class="golden-banner">✨ ${t('goldenWin')} ✨</p>` : ''}`;
+        <h1 class="good">${tr(lang, 'correct', { name: `<bdi>${esc(p.name)}</bdi>` })}</h1>
+        <p class="points pop">+${num(earned.points)}${earned.bonus ? ` <span class="bonus">+${num(earned.bonus)} 🔥 ${tr(lang, 'streakBonus')}</span>` : ''}</p>
+        ${turn.golden ? `<p class="golden-banner">✨ ${tr(lang, 'goldenWin')} ✨</p>` : ''}`;
     } else if (stealer) {
       banner = turn.steal.correct
-        ? `<div class="big-emoji pop">🙋</div><h1 class="good">${t('stealSuccess', { name: esc(stealer.name) })}</h1><p class="points pop">+${POINTS.steal}</p>`
-        : `<div class="big-emoji">🤲</div><h1>${t('stealFail')}</h1>`;
+        ? `<div class="big-emoji pop">🙋</div><h1 class="good">${tr(lang, 'stealSuccess', { name: `<bdi>${esc(stealer.name)}</bdi>` })}</h1><p class="points pop">+${POINTS.steal}</p>`
+        : `<div class="big-emoji">🤲</div><h1>${tr(lang, 'stealFail')}</h1>`;
     } else if (earned.partial) {
-      banner = `<div class="big-emoji pop">👍</div><h1>${t('almost')}</h1><p class="points">+${num(earned.points)}</p>`;
+      banner = `<div class="big-emoji pop">👍</div><h1>${tr(lang, 'almost')}</h1><p class="points">+${num(earned.points)}</p>`;
     } else {
-      banner = `<div class="big-emoji">🤲</div><h1>${res.timeout ? t('timeUp') : t('niceTry')}</h1>`;
+      banner = `<div class="big-emoji">🤲</div><h1>${res.timeout ? tr(lang, 'timeUp') : tr(lang, 'niceTry')}</h1>`;
     }
 
     const answerBlock = q.type === 'order'
@@ -845,9 +846,9 @@ const VIEWS = {
     ${gameTop()}
     ${scoreStrip(null)}
     <main class="screen narrow">
-      <div class="card center feedback">
+      <div class="card center feedback" dir="${dirOf(lang)}" lang="${lang}">
         ${banner}
-        <div class="answer-box" dir="${dirOf(lang)}" lang="${lang}">
+        <div class="answer-box">
           <small>${tr(lang, 'theAnswer')}</small>
           ${answerBlock}
         </div>
@@ -858,8 +859,8 @@ const VIEWS = {
         ${citation(q,lang)}
       </div>
       <div class="feedback-actions">
-        <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ▶</button>
-        <button lang="${lang}" class="flag-link ${S.review.flags[q.id] ? 'on' : ''}" data-action="flag" data-id="${q.id}">⚑ ${S.review.flags[q.id] ? t('flaggedEdit') : t('reportQuestion')}</button>
+        <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ${nextArrow()}</button>
+        <button data-lang="${lang}" class="flag-link ${S.review.flags[q.id] ? 'on' : ''}" data-action="flag" data-id="${q.id}">⚑ ${S.review.flags[q.id] ? t('flaggedEdit') : t('reportQuestion')}</button>
       </div>
     </main>`;
   },
@@ -919,10 +920,10 @@ const VIEWS = {
               <small>${esc(q.explain[lang])}</small>${citation(q,lang)}</span>
             ${flagBtn(q.id, 'small')}
           </div>`;
-        }).join('') || `<p class="hint">${t('noAnswers')}</p>`}
+        }).join('') || `<p class="hint">${tr(lang, 'noAnswers')}</p>`}
       </details>
       <div class="feedback-actions">
-        <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ▶</button>
+        <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ${nextArrow()}</button>
       </div>
     </main>`;
   },
@@ -965,7 +966,7 @@ const VIEWS = {
       ${timed ? timerBar(true) : '<div class="timer-space"></div>'}
       <div class="card q-card" dir="${dirOf(main)}" lang="${main}">
         <div class="q-head">
-          <span class="tag">🛎️ ${t('questionN', { n: g.t + 1, total: curRound().turns.length })}</span>
+          <span class="tag">🛎️ ${tr(main, 'questionN', { n: g.t + 1, total: curRound().turns.length })}</span>
           <span class="tag">${stars(q.level)}</span>
           <span class="tag">${tr(main, `cat_${q.cat}`)}</span>
           ${flagBtn(q.id)}
@@ -983,7 +984,7 @@ const VIEWS = {
           <div class="answer-box" dir="${dirOf(main)}" lang="${main}"><small>${tr(main, 'theAnswer')}</small><b>${esc(q.options[main][q.answer])}</b></div>
           ${more.map((l) => `<p class="q-alt" dir="${dirOf(l)}" lang="${l}">${esc(q.options[l][q.answer])}</p>`).join('')}
           <p class="explain-small" dir="${dirOf(main)}" lang="${main}">💡 ${esc(q.explain[main])}</p>${citation(q,main)}
-          <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ▶</button>
+          <button class="btn btn-big btn-gold" data-action="nextTurn">${t('next')} ${nextArrow()}</button>
         </div>` : state === 'answering' ? '' : `
         <div class="buzz-dock">
         <p class="buzz-status" role="status">${turn.wrongFlash ? t('buzzAgain') : t('buzzTap')}</p>
@@ -1051,7 +1052,7 @@ const VIEWS = {
           <div class="star-result pop" id="starResult" role="status">
             <p>${t(`prize_${prize.id}`, { name: esc(p.name) })}</p>
           </div>
-          <button class="btn btn-big btn-gold" data-action="nextRound">${t('nextRound')} ▶</button>`
+          <button class="btn btn-big btn-gold" data-action="nextRound">${t('nextRound')} ${nextArrow()}</button>`
           : `<button class="link-btn dark" data-action="nextRound">${t('skipStars')}</button>`}
       </div>
     </main>`;
@@ -1078,7 +1079,7 @@ const VIEWS = {
       </div>
       ${rows[0].score ? `<div class="champ-wrap">
         <h1 class="champ">${t(rows[1]?.rank === 1 ? 'sharedWin' : 'champion')}</h1>
-        <p class="winner-names">${rows.filter((r) => r.rank === 1).map((r) => `${portrait(r)} ${esc(r.name)}`).join(' & ')}</p>
+        <p class="winner-names">${rows.filter((r) => r.rank === 1).map((r) => `${portrait(r)} ${esc(r.name)}`).join(S.settings.uiLang === 'ar' ? ' و ' : ' & ')}</p>
       </div>` : ''}
       ${rows.length > 3 ? `<div class="card others">${rows.slice(3).map((r) => `<div class="bar-row"><span class="bar-name"><span class="avatar">${portrait(r)}</span>${esc(r.name)}</span><b>${num(r.score)}</b></div>`).join('')}</div>` : ''}
       <div id="unlocks">${g.unlocked ? VIEWS.unlocks(g.unlocked) : ''}</div>
@@ -1138,7 +1139,7 @@ const VIEWS = {
     if (q.type === 'who') {
       body = `<h2 class="q-text">${tr(lang,'whoAmI')}</h2>
         <ol class="clue-list">${q.clues[lang].slice(0, c.revealed ? 3 : c.cluesShown).map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
-        ${!c.revealed && c.cluesShown < 3 ? `<button class="btn btn-small btn-ghost" data-action="carClue">💡 ${t('nextClue')}</button>` : ''}`;
+        ${!c.revealed && c.cluesShown < 3 ? `<button class="btn btn-small btn-ghost" data-action="carClue">💡 ${tr(lang, 'nextClue')}</button>` : ''}`;
     } else {
       body = `<h2 class="q-text">${esc(q.q[lang])}</h2>`;
     }
@@ -1155,7 +1156,7 @@ const VIEWS = {
         <div class="q-head">
           <span class="tag">${stars(q.level)}</span>
           <span class="tag">${tr(lang,`cat_${q.cat}`)}</span>
-          ${reading ? `<button class="quiet" data-action="translateCard">${lang === 'ar' ? 'English' : 'عربي'}</button>` : ''}
+          ${reading ? `<button class="quiet" data-action="translateCard">${lang === 'ar' ? 'English' : 'العربية'}</button>` : ''}
           ${reading && canSpeak(lang) ? `<button class="icon-btn" aria-label="${t('readAloud')}" data-action="readCard">${icon('sound')}</button>` : ''}
           ${flagBtn(q.id)}
         </div>
@@ -1175,7 +1176,7 @@ const VIEWS = {
           ${S.players.map((p) => `<button class="steal-btn ${c.got.includes(p.id) ? 'picked' : ''}" data-action="carGot" data-id="${esc(p.id)}"><span class="avatar">${portrait(p)}</span>${esc(p.name)}${c.got.includes(p.id) ? ' ✓' : ''}</button>`).join('')}
         </div>
         <div class="stack">
-          <button class="btn btn-big btn-gold" data-action="carNext">${t('next')} ▶</button>
+          <button class="btn btn-big btn-gold" data-action="carNext">${t('next')} ${nextArrow()}</button>
           <button class="link-btn" data-action="carFinish">🏁 ${t('carFinish')}</button>
         </div>`}` : `
         <div class="stack"><button class="btn btn-big btn-gold btn-glow" data-action="carReveal">${t('showTheAnswer')}</button></div>`}

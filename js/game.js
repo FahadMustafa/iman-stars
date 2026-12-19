@@ -143,6 +143,47 @@ function defaultPlayers(lang) {
   return names.map((name, i) => ({ id: uid(), name, avatar: AVATARS[i], level: levels[i], lang }));
 }
 
+function defaultNameSwap(name, from, to) {
+  const fromDefaults = [
+    tr(from, 'guestKid'), tr(from, 'guestAdult'),
+    ...(from === 'ar' ? ['بابا', 'ماما', 'اللاعب ٣', 'اللاعب ٤'] : ['Dad', 'Mum', 'Player 3', 'Player 4']),
+  ];
+  const toDefaults = [
+    tr(to, 'guestKid'), tr(to, 'guestAdult'),
+    ...(to === 'ar' ? ['بابا', 'ماما', 'اللاعب ٣', 'اللاعب ٤'] : ['Dad', 'Mum', 'Player 3', 'Player 4']),
+  ];
+  const idx = fromDefaults.indexOf(name);
+  if (idx >= 0) return toDefaults[idx];
+  const m = from === 'ar' ? name.match(/^اللاعب ([1-6١-٦])$/) : name.match(/^Player ([1-6])$/);
+  if (m) {
+    const n = m[1].replace(/[١-٦]/, (d) => String(d.charCodeAt(0) - 0x660));
+    return tr(to, 'playerN', { n });
+  }
+  return name;
+}
+
+// Switching the interface language brings every player along when they all shared the old language,
+// leaving intentionally bilingual rosters untouched.
+function setUiLang(next) {
+  if (next !== 'ar' && next !== 'en') return;
+  const prev = S.settings.uiLang;
+  if (next === prev) return;
+  S.settings.uiLang = next;
+  if (S.players.length && S.players.every((p) => p.lang === prev)) {
+    const existing = new Set(S.players.map((p) => p.name.trim().normalize().toLowerCase()));
+    for (const p of S.players) {
+      p.lang = next;
+      const swapped = defaultNameSwap(p.name, prev, next);
+      const key = swapped.trim().normalize().toLowerCase();
+      if (swapped !== p.name && !existing.has(key)) {
+        existing.delete(p.name.trim().normalize().toLowerCase());
+        existing.add(key);
+        p.name = swapped;
+      }
+    }
+  }
+}
+
 // ---------- family codes ----------
 
 // Families pick their own code. Matching is forgiving: case, spaces, dashes, Arabic diacritics,
@@ -769,11 +810,12 @@ function afterQuestionRender() {
 }
 
 function questionSpeech(q, lang, turn) {
-  if (q.type === 'tf') return `${pick(q.q, lang)}. ${tr(lang, 'true')}، ${tr(lang, 'false')}`;
-  if (q.type === 'order') return `${pick(q.q, lang)}. ${turn.order.map((i) => q.items[lang][i]).join('، ')}`;
+  const sep = lang === 'ar' ? '، ' : ', ';
+  if (q.type === 'tf') return `${pick(q.q, lang)}. ${tr(lang, 'true')}${sep}${tr(lang, 'false')}`;
+  if (q.type === 'order') return `${pick(q.q, lang)}. ${turn.order.map((i) => q.items[lang][i]).join(sep)}`;
   const options = turn.order.filter((i) => !turn.eliminated.includes(i)).map((i) => q.options[lang][i]);
   const intro = q.type === 'who' ? q.clues[lang].slice(0, turn.cluesShown).join('. ') : pick(q.q, lang);
-  return `${intro}. ${options.join('، ')}`;
+  return `${intro}. ${options.join(sep)}`;
 }
 
 function readQuestion(onDone, opts) {

@@ -56,7 +56,7 @@ const TV = (function () {
   const dirOf = (l) => (l === 'ar' ? 'rtl' : 'ltr');
   const starsOf = (n) => '⭐'.repeat(Math.max(0, n | 0));
   const answerText = (q, l) => (q.type === 'tf' ? tr(l, q.answer ? 'true' : 'false')
-    : q.type === 'order' ? q.items[l].join(' ← ') : q.options[l][q.answer]);
+    : q.type === 'order' ? q.items[l].join(l === 'ar' ? ' ← ' : ' → ') : q.options[l][q.answer]);
 
   function randomToken(len) {
     const hex = '0123456789abcdef';
@@ -294,14 +294,15 @@ const TV = (function () {
 
   function speechText(q, l, turn, onlyClue) {
     const pickQ = (o) => (o ? (o[l] != null ? o[l] : o.ar) : '');
+    const sep = l === 'ar' ? '، ' : ', ';
     if (q.type === 'who' && onlyClue != null) return q.clues[l][onlyClue] || '';
     const order = (turn && Array.isArray(turn.order)) ? turn.order : null;
-    if (q.type === 'tf') return `${pickQ(q.q)}. ${tr(l, 'true')}، ${tr(l, 'false')}`;
-    if (q.type === 'order') return `${pickQ(q.q)}. ${(order || [0, 1, 2, 3]).map((i) => q.items[l][i]).join('، ')}`;
+    if (q.type === 'tf') return `${pickQ(q.q)}. ${tr(l, 'true')}${sep}${tr(l, 'false')}`;
+    if (q.type === 'order') return `${pickQ(q.q)}. ${(order || [0, 1, 2, 3]).map((i) => q.items[l][i]).join(sep)}`;
     const elim = (turn && turn.eliminated) || [];
     const opts = (order || q.options[l].map((_, i) => i)).filter((i) => elim.indexOf(i) < 0).map((i) => q.options[l][i]);
     const intro = q.type === 'who' ? q.clues[l].slice(0, (turn && turn.cluesShown) || 1).join('. ') : pickQ(q.q);
-    return `${intro}. ${opts.join('، ')}`;
+    return `${intro}. ${opts.join(sep)}`;
   }
   function deviceSpeak(text, l, onDone) {
     const v = voiceFor(l);
@@ -617,37 +618,38 @@ const TV = (function () {
     const q = byId[turn.qid];
     const p = playerById(turn.pid);
     if (!q) return frame(qMissing());
-    const l = p && p.lang === 'en' ? 'en' : 'ar';
     const res = turn.result || {};
     const steal = turn.steal;
     const stealer = steal && playerById(steal.pid);
+    const active = stealer || p;
+    const l = active && active.lang === 'en' ? 'en' : 'ar';
     const earned = turn.earned || {};
     let banner;
     let mood;
     if (res.correct) {
       mood = 'good';
       banner = `<div class="tv-big-emoji pop">${turn.golden ? '💛' : '🌟'}</div>
-        <h1>${t('correct', { name: name(p) })}</h1>
-        <p class="tv-points pop">+${num(earned.points)}${earned.bonus ? ` <span class="tv-bonus">+${num(earned.bonus)} 🔥 ${t('streakBonus')}</span>` : ''}</p>
-        ${turn.golden ? `<p class="tv-golden">✨ ${t('goldenWin')} ✨</p>` : ''}`;
+        <h1>${tr(l, 'correct', { name: name(p) })}</h1>
+        <p class="tv-points pop">+${num(earned.points)}${earned.bonus ? ` <span class="tv-bonus">+${num(earned.bonus)} 🔥 ${tr(l, 'streakBonus')}</span>` : ''}</p>
+        ${turn.golden ? `<p class="tv-golden">✨ ${tr(l, 'goldenWin')} ✨</p>` : ''}`;
     } else if (stealer) {
       mood = steal.correct ? 'good' : 'soft';
       banner = steal.correct
-        ? `<div class="tv-big-emoji pop">🙋</div><h1>${t('stealSuccess', { name: name(stealer) })}</h1><p class="tv-points pop">+${POINTS.steal}</p>`
-        : `<div class="tv-big-emoji">🤲</div><h1>${t('stealFail')}</h1>`;
+        ? `<div class="tv-big-emoji pop">🙋</div><h1>${tr(l, 'stealSuccess', { name: name(stealer) })}</h1><p class="tv-points pop">+${POINTS.steal}</p>`
+        : `<div class="tv-big-emoji">🤲</div><h1>${tr(l, 'stealFail')}</h1>`;
     } else if (earned.partial) {
       mood = 'partial';
-      banner = `<div class="tv-big-emoji pop">👍</div><h1>${t('almost')}</h1><p class="tv-points">+${num(earned.points)}</p>`;
+      banner = `<div class="tv-big-emoji pop">👍</div><h1>${tr(l, 'almost')}</h1><p class="tv-points">+${num(earned.points)}</p>`;
     } else {
       mood = 'soft';
-      banner = `<div class="tv-big-emoji">${res.timeout ? '⏰' : '🤲'}</div><h1>${res.timeout ? t('timeUp') : t('niceTry')}</h1>`;
+      banner = `<div class="tv-big-emoji">${res.timeout ? '⏰' : '🤲'}</div><h1>${res.timeout ? tr(l, 'timeUp') : tr(l, 'niceTry')}</h1>`;
     }
     const answer = q.type === 'order'
       ? `<ol class="tv-order-answer">${q.items[l].map((it, i) => `<li class="${(res.value || [])[i] === i ? 'right' : ''}">${esc(it)}</li>`).join('')}</ol>`
       : `<b class="tv-answer">${esc(answerText(q, l))}</b>`;
     return frame(`
       <div class="tv-feedback">
-        <div class="tv-card center tv-verdict ${mood}">${banner}</div>
+        <div class="tv-card center tv-verdict ${mood}" dir="${dirOf(l)}" lang="${l}">${banner}</div>
         <div class="tv-card tv-know" dir="${dirOf(l)}" lang="${l}">
           <small>${tr(l, 'theAnswer')}</small>
           ${answer}
@@ -709,9 +711,11 @@ const TV = (function () {
     const buzzed = turn.buzzed && playerById(turn.buzzed);
     const res = turn.result;
     const winner = res && res.pid && playerById(res.pid);
-    const l = buzzed ? (buzzed.lang === 'en' ? 'en' : 'ar') : lang();
+    const pLangs = [];
+    players().forEach((p) => { if (pLangs.indexOf(p.lang) < 0) pLangs.push(p.lang); });
+    const l = buzzed ? (buzzed.lang === 'en' ? 'en' : 'ar') : (pLangs.indexOf(lang()) >= 0 ? lang() : (pLangs[0] || lang()));
     const other = l === 'ar' ? 'en' : 'ar';
-    const bilingual = players().some((p) => p.lang === other);
+    const bilingual = pLangs.indexOf(other) >= 0;
     const elim = turn.eliminated || [];
     const order = Array.isArray(turn.order) ? turn.order : [0, 1, 2, 3];
     const out = turn.out || [];
@@ -721,7 +725,7 @@ const TV = (function () {
       ${state === 'reveal' ? '<div class="tv-timer-space"></div>' : timerBar()}
       <div class="tv-card tv-qcard tv-buzz-card" dir="${dirOf(l)}" lang="${l}">
         <div class="tv-qhead">
-          <span class="tv-tag">🛎️ ${t('questionN', { n: (g.t | 0) + 1, total: num(or(g.round && g.round.totalTurns, 1)) })}</span>
+          <span class="tv-tag">🛎️ ${tr(l, 'questionN', { n: (g.t | 0) + 1, total: num(or(g.round && g.round.totalTurns, 1)) })}</span>
           <span class="tv-tag">${starsOf(q.level)}</span>
           <span class="tv-tag">${tr(l, `cat_${q.cat}`)}</span>
         </div>
@@ -802,7 +806,7 @@ const TV = (function () {
       <div class="tv-final ${unlocked.length ? 'with-unlocks' : ''}">
         <div class="tv-final-main">
           ${rows.length && rows[0].score ? `<h1 class="tv-champ">${t(winners.length > 1 ? 'sharedWin' : 'champion')}</h1>
-            <p class="tv-winners">${winners.map((r) => `${face(r)} ${name(r)}`).join(' & ')}</p>` : ''}
+            <p class="tv-winners">${winners.map((r) => `${face(r)} ${name(r)}`).join(lang() === 'ar' ? ' و ' : ' & ')}</p>` : ''}
           <div class="tv-podium">${podium.map((r) => {
             const rank = Math.min(r.rank, 3);
             return `<div class="tv-podium-col rank-${rank}" style="--player:${colourOf(r)}">
