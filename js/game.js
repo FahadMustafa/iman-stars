@@ -1,4 +1,4 @@
-/* global QUESTIONS, I18N, Sound, Narrator, Storage, FX, Badges */
+/* global QUESTIONS, I18N, Sound, Narrator, Storage, FX, Badges, Cast */
 // Game state, helpers and the rules of every round. Views live in views.js, buttons in actions.js.
 
 const AVATARS = ['🦁', '🐪', '🐎', '🦅', '🐢', '🐬', '🌙', '⭐', '🌴', '📘', '🕌', '🌸', '🦋', '🐝', '🍉', '🚀', '🐧', '🦒',
@@ -215,7 +215,8 @@ if ('speechSynthesis' in window) {
 const voiceFor = (lang) => voices.find((v) => v.lang.toLowerCase().startsWith(lang));
 const hasVoice = (lang) => 'speechSynthesis' in window && !!voiceFor(lang);
 const canNarrate = (lang) => lang === 'ar' && typeof Narrator !== 'undefined' && Narrator.available();
-const canSpeak = (lang) => S.settings.readAloud && (canNarrate(lang) || hasVoice(lang));
+const castSpeaks = (lang) => typeof Cast !== 'undefined' && Cast.speakOnTv(lang);
+const canSpeak = (lang) => S.settings.readAloud && (castSpeaks(lang) || canNarrate(lang) || hasVoice(lang));
 
 function speak(text, lang, onDone) {
   if (!S.settings.readAloud || !hasVoice(lang)) return onDone?.();
@@ -235,6 +236,7 @@ function speak(text, lang, onDone) {
 
 function speakQuestion(q, lang, turn, onDone, opts) {
   if (!canSpeak(lang)) return onDone?.();
+  if (castSpeaks(lang)) return Cast.speak(q, lang, turn, onDone, opts);
   const fallbackText = opts?.onlyClue != null && q.type === 'who'
     ? q.clues[lang][opts.onlyClue]
     : questionSpeech(q, lang, turn);
@@ -250,6 +252,7 @@ function speakQuestion(q, lang, turn, onDone, opts) {
 }
 
 function stopSpeaking(triggerDone = false) {
+  if (typeof Cast !== 'undefined') Cast.stopSpeak(triggerDone);
   if (typeof Narrator !== 'undefined') Narrator.stop(triggerDone);
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
@@ -262,8 +265,9 @@ let timer = null; // { end, total, lastTick, onEnd, pausedLeft }
 function startTimer(seconds, onEnd = () => answer(null)) {
   stopTimer();
   timer = { end: Date.now() + seconds * 1000, total: seconds * 1000, lastTick: null, onEnd };
-  if (S.flagging) pauseTimer();
+  if (S.flagging || S.castPaused) pauseTimer();
   if (typeof checkpoint === 'function') checkpoint();
+  castSync();
   timerInterval = setInterval(tickTimer, 100);
   tickTimer();
 }
@@ -296,15 +300,21 @@ function stopTimer() {
   timer = null;
 }
 
-// Paused while the flag sheet is open, so flagging never costs anyone time.
+// Paused while the flag or cast sheet is open, so neither costs anyone time.
 function pauseTimer() {
   if (timer && timer.pausedLeft == null) timer.pausedLeft = timer.end - Date.now();
+  castSync();
 }
 function resumeTimer() {
   if (timer && timer.pausedLeft != null) {
     timer.end = Date.now() + timer.pausedLeft;
     timer.pausedLeft = null;
   }
+  castSync();
+}
+// The TV mirrors this phone: send it a fresh snapshot after anything it shows changes.
+function castSync() {
+  if (typeof Cast !== 'undefined') Cast.syncState();
 }
 
 // ---------- navigation ----------
@@ -370,6 +380,7 @@ function render() {
   FX.afterRender();
   AFTER_RENDER[S.screen]?.();
   checkpoint();
+  castSync();
 }
 
 // ---------- question picking ----------

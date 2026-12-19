@@ -79,6 +79,11 @@ async function main() {
     'binding = "STORE"',
     `id = "${kvId}"`,
     '',
+    '[[durable_objects.bindings]]',
+    'name = "CAST_ROOM"',
+    'class_name = "CastRoom"',
+    'script_name = "iman-stars-cast"',
+    '',
   ].join('\n'));
 
   // 3. The Pages project.
@@ -121,7 +126,13 @@ async function main() {
     saveState();
   }
 
-  // 5. Build and publish.
+  // 5. Deploy the Cast room relay Worker (Durable Object), then publish Pages.
+  const castConfig = path.join(ROOT, 'cast-worker', 'wrangler.toml');
+  if (fs.existsSync(castConfig)) {
+    console.log('Deploying Cast room relay worker…');
+    run('deploy --config cast-worker/wrangler.toml', { quiet: true });
+    console.log('✓ Cast worker deployed (iman-stars-cast)');
+  }
   const { out } = run(`pages deploy dist --project-name ${PROJECT} --branch main --commit-dirty=true`, { quiet: true });
   // The deploy link looks like https://<build>.<site>.pages.dev; the everyday link drops the build part.
   const url = out.match(/https:\/\/[^\s]+\.pages\.dev/g)?.pop() || '';

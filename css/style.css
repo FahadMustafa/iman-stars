@@ -644,3 +644,36 @@ span.reason-chip { padding: 3px 10px; font-size: 13px; }
 .ready-card > * { position: relative; }
 .family-chip { color: #fff; background: rgba(255, 255, 255, 0.12); display: inline-block; border-radius: 999px; padding: 4px 16px; margin: 0 0 6px; font-weight: 700; }
 .danger-text { color: var(--red) !important; }
+
+/* Cast to TV: the screen button, its sheet, and a roomier controller while a TV shows the game */
+.cast-btn { position: relative; }
+.cast-btn .glyph { width: 22px; height: 22px; }
+.cast-btn.on::after {
+  content: ''; position: absolute; top: 6px; inset-inline-end: 6px; width: 9px; height: 9px; border-radius: 50%;
+  background: #7dffb2; box-shadow: 0 0 0 2px var(--bg-deep), 0 0 10px #7dffb2;
+}
+.cast-panel h3 { color: var(--green); }
+.cast-steps { text-align: start; margin: 10px 0; padding-inline-start: 22px; line-height: 1.6; }
+.cast-form { display: flex; gap: 10px; justify-content: center; align-items: stretch; margin: 12px 0 6px; }
+.cast-form .btn { margin: 0; }
+.cast-code {
+  width: 8.5ch; font: 800 28px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0.18em; text-align: center;
+  text-transform: uppercase; border: 2px solid var(--line); border-radius: 14px; padding: 10px 8px; background: #fff; color: var(--ink);
+}
+.cast-code:focus { border-color: var(--gold); outline: none; box-shadow: 0 0 0 3px rgba(242, 193, 78, 0.35); }
+.cast-error { color: var(--red); font-weight: 700; margin: 8px 0; }
+.cast-status { display: flex; gap: 8px; align-items: center; justify-content: center; font-weight: 800; margin: 12px 0; }
+.cast-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+.cast-status.live .cast-dot { background: #1fbf72; box-shadow: 0 0 8px #1fbf72; }
+.cast-room { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.15em; background: #efe6d2; border-radius: 8px; padding: 2px 8px; }
+.cast-audio { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 10px 0; font-weight: 700; }
+body.casting::before {
+  content: ''; position: fixed; inset: 0 0 auto; height: 3px; z-index: 50; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #7dffb2, transparent);
+}
+body.casting .options:not(.buzz-options) .option { min-height: 108px; } /* buzz answers must still fit one screen */
+body.casting .options.tf .option { min-height: 144px; }
+@media (prefers-reduced-motion: no-preference) {
+  .cast-btn.on::after { animation: castGlow 2.4s ease-in-out infinite; }
+}
+@keyframes castGlow { 50% { opacity: 0.55; } }

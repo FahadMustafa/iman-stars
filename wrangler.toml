@@ -6,3 +6,8 @@ compatibility_date = "2025-01-01"
 [[kv_namespaces]]
 binding = "STORE"
 id = "REDACTED_KV_ID"
+
+[[durable_objects.bindings]]
+name = "CAST_ROOM"
+class_name = "CastRoom"
+script_name = "iman-stars-cast"

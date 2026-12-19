@@ -6,7 +6,9 @@ A family Islamic quiz for two to six people sharing one screen. Each player choo
 
 ## Play at home
 
-Run `node server.js` and open http://localhost:5050, or double-click `start.bat` on Windows. The server needs no npm packages and saves one household in `data/`. For testing, point `DATA_DIR` at a temporary folder.
+Run `node server.js` and open http://localhost:5050, or double-click `start.bat` on Windows. The server needs no npm packages and saves one household in `data/`. For testing, point `DATA_DIR` at a temporary folder. Set `HOST=0.0.0.0` if you want another device on your home Wi-Fi (such as a TV or phone) to reach the local server.
+
+**Cast to TV.** Open `/tv` on a Smart TV browser, a laptop plugged into HDMI, or a tablet propped up on the table. Scan the QR code with a phone (or tap the TV button in the top bar and enter the 4-character code) to use the phone as a shared controller while the TV shows a 10-foot stage with chimes and narration. Your family code and history stay on the phone; the room relay keeps no family data and locks the room to the paired phone. For Apple TV or browserless Chromecasts, mirror your screen with AirPlay or Cast Screen instead.
 
 Choose **Play now** to start a guest game. Edit the two nicknames or add players, then start. A guest can keep playing locally or transfer the latest result to a family. Export a backup first to keep earlier guest games and notes.
 
@@ -44,12 +46,12 @@ The local `.narration/` folder (gitignored) holds the manifest and MP3 files. `s
 
 ## Review and build
 
-Add bilingual questions to `js/questions*.js`. Register new files in `index.html` and `sw.js`.
+Add bilingual questions to `js/questions*.js`. Register new files in `index.html`, `tv.html` and `sw.js`.
 
 - `node tools/validate-questions.js --init-review` adds missing pending entries to the nine category files in `tools/review/`. Existing evidence stays intact.
 - Each entry has an ID, SHA-256 fingerprint of both languages and the answer, type, category and base level, a precise source locator, a finding, a disposition (`pending`, `withheld` or `approved`) and an approval evidence reference. Recheck edited material before updating its fingerprint or evidence.
 - `node tools/validate-questions.js --generate` regenerates the draft approval list. `node tools/build.js` builds the playable draft in `dist/`. Keep this build private.
 - `node tools/build.js --release` checks for stale approvals and empty pools and includes only approved questions. The evidence files stay outside the build. Verify all modes and roster sizes with the approved inventory before publishing.
-- `node tools/deploy.js` runs the release build before contacting Cloudflare Pages. It can provision storage and offer to import the home household on first use. The live site is https://iman-stars.com (Pages custom domain; `www` serves the same build). `iman-stars.pages.dev` still works for families already playing there but is `noindex`, and the canonical URL points search engines to the domain.
+- `node tools/deploy.js` runs the release build, deploys the Cast room relay Worker (`cast-worker/`), and publishes to Cloudflare Pages. It can provision storage and offer to import the home household on first use. The live site is https://iman-stars.com (Pages custom domain; `www` serves the same build). `iman-stars.pages.dev` still works for families already playing there but is `noindex`, and the canonical URL points search engines to the domain.
 
 Run the isolated checks with `for test in tools/test-*.js; do node "$test" || exit 1; done` in Bash.

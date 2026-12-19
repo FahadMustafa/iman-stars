@@ -6,13 +6,18 @@ const AUDIO_CACHE = 'imanstars-audio-v1';
 const ASSETS = [
   './',
   'index.html',
+  'tv.html',
   'manifest.webmanifest',
   'css/style.css',
   'css/evening.css',
   'css/buzz.css',
+  'css/tv.css',
   'js/art.js',
   'js/learning.js',
   'js/resume.js',
+  'js/qr.js',
+  'js/cast.js',
+  'js/tv.js',
   'css/fonts/baloo-2.woff2',
   'css/fonts/tajawal-400.woff2',
   'css/fonts/tajawal-500.woff2',
@@ -97,7 +102,11 @@ async function networkFirst(request) {
   } catch {
     const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
-    if (request.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
+    if (request.mode === 'navigate') {
+      const path = new URL(request.url).pathname;
+      const fallback = (path === '/tv' || path === '/tv.html') ? 'tv.html' : 'index.html';
+      return (await cache.match(fallback)) || Response.error();
+    }
     return Response.error();
   }
 }

@@ -1,7 +1,7 @@
 /* global S, t, tr, esc, pick, dirOf, stars, playerById, curRound, curTurn, byId, QUESTIONS, Storage, Badges,
    POINTS, ROUND_ORDER, OPTION_SHAPES, MAX_PLAYERS, FLAG_REASONS, FLAG_ICONS, CHALLENGE_TIERS,
    paceSeconds, BUZZ, tilePoints, ranked, standings, formatDate, canSpeak, answerText, questionText,
-   orderScore, buzzLockLeft */
+   orderScore, buzzLockLeft, Cast */
 // Every screen is a function returning HTML. Buttons carry data-action, handled in actions.js.
 
 // ---------- shared pieces ----------
@@ -13,6 +13,13 @@ function syncChip() {
   return '';
 }
 
+// Cast to TV: a little screen icon; it glows while a TV is showing the game.
+function castBtn() {
+  if (typeof Cast === 'undefined') return '';
+  const on = Cast.isConnected();
+  return `<button class="icon-btn cast-btn ${on ? 'on' : ''}" data-action="openCast" aria-label="${t('castTitle')}" title="${t('castTitle')}"><svg aria-hidden="true" viewBox="0 0 24 24" class="glyph" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button>`;
+}
+
 function topBar(showBack = true, backTo = 'home') {
   const backArrow = icon('back');
   return `
@@ -21,6 +28,7 @@ function topBar(showBack = true, backTo = 'home') {
       <div class="topbar-right">
         ${syncChip()}
         <button class="chip" data-action="toggleLang">${S.settings.uiLang === 'ar' ? 'English' : 'العربية'}</button>
+        ${castBtn()}
         <button class="icon-btn" data-action="toggleSound" aria-pressed="${S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
       </div>
     </header>`;
@@ -37,7 +45,10 @@ function gameTop(label) {
     <header class="topbar game-top">
       <button class="icon-btn" data-action="pauseGame" aria-label="${t('pauseLabel')}">${icon("pause")}</button>
       <div class="round-label">${text}</div>
-      <button class="icon-btn" data-action="toggleSound" aria-pressed="${S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
+      <div class="topbar-right">
+        ${castBtn()}
+        <button class="icon-btn" data-action="toggleSound" aria-pressed="${S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
+      </div>
     </header>`;
 }
 
@@ -1165,6 +1176,44 @@ const VIEWS = {
         </div>`}` : `
         <div class="stack"><button class="btn btn-big btn-gold btn-glow" data-action="carReveal">${t('showTheAnswer')}</button></div>`}
     </main>`;
+  },
+
+  castSheet: () => {
+    const c = Cast.info();
+    const head = `
+      <div class="sheet-backdrop" data-action="closeCast"></div>
+      <div class="sheet-panel cast-panel" role="dialog" aria-modal="true" aria-label="${t('castTitle')}">
+        <div class="sheet-grip"></div>
+        <h3>📺 ${t('castTitle')}</h3>`;
+    if (c.status === 'live' || c.status === 'reconnecting') {
+      const live = c.status === 'live' && c.tvConnected;
+      const state = c.status === 'reconnecting' ? 'castReconnecting' : live ? 'castLive' : 'castWaitingTv';
+      return `${head}
+        <p class="cast-status ${live ? 'live' : ''}" role="status"><span class="cast-dot"></span>${t(state)} <b class="cast-room" dir="ltr">${esc(c.code)}</b></p>
+        ${live && c.audio === 'tv' && !c.caps.soundReady ? `<p class="hint">🔈 ${t('castPressOk')}</p>` : ''}
+        <div class="cast-audio"><span>${t('castAudio')}</span>
+          ${seg('castAudio', c.audio, [['tv', `📺 ${t('castAudioTv')}`], ['phone', `📱 ${t('castAudioPhone')}`]])}</div>
+        <div class="sheet-actions">
+          <button class="btn btn-ghost" data-action="castDisconnect">${t('castDisconnect')}</button>
+          <button class="btn btn-gold" data-action="closeCast">${t('castDone')}</button>
+        </div>
+      </div>`;
+    }
+    const busy = c.status === 'connecting';
+    return `${head}
+        <ol class="cast-steps">
+          <li>${t('castStep1')} <b dir="ltr">iman-stars.com/tv</b></li>
+          <li>${t('castStep2')}</li>
+        </ol>
+        <form class="cast-form" data-form="cast">
+          <input class="cast-code" data-input="castCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"
+            dir="ltr" placeholder="K7M4" aria-label="${t('castCodeLabel')}" value="${esc(S.castCode || '')}">
+          <button class="btn btn-gold" type="submit" ${busy ? 'disabled' : ''}>${t(busy ? 'castConnecting' : 'castConnect')}</button>
+        </form>
+        ${c.error ? `<p class="cast-error" role="alert">${t(c.error)}</p>` : ''}
+        <p class="hint small">${t('castMirrorTip')}</p>
+        <div class="sheet-actions"><button class="btn btn-ghost" data-action="closeCast">${t('cancel')}</button></div>
+      </div>`;
   },
 
   flagSheet: () => {

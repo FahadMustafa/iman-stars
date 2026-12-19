@@ -1,0 +1,15 @@
+# Cast to Screen relay: one Durable Object per 4-character room code.
+# Deploy with: npx wrangler@4 deploy --config cast-worker/wrangler.toml
+# The Pages project reaches it through a CAST_ROOM binding with script_name = "iman-stars-cast".
+name = "iman-stars-cast"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[[durable_objects.bindings]]
+name = "CAST_ROOM"
+class_name = "CastRoom"
+
+# SQLite-backed Durable Objects are available on the Workers Free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CastRoom"]

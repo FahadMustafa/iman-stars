@@ -3,8 +3,11 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { attachCastRelay } = require('./tools/cast-relay');
 
 const PORT = Number(process.env.PORT) || 5050;
+// Set HOST=0.0.0.0 to let a TV on the same Wi-Fi open http://<this-computer>:5050/tv for Cast to Screen.
+const HOST = process.env.HOST || '127.0.0.1';
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
 
@@ -162,11 +165,11 @@ function serveAudio(res, urlPath) {
 
 function serveStatic(req, res, urlPath) {
   if (urlPath.startsWith('/audio/')) return serveAudio(res, urlPath);
-  const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath).replace(/^\/+/, '');
+  const rel = urlPath === '/' ? 'index.html' : urlPath === '/tv' ? 'tv.html' : decodeURIComponent(urlPath).replace(/^\/+/, '');
   const file = path.normalize(path.join(ROOT, rel));
   // Never serve outside the project or the data folder directly.
   const top = path.relative(ROOT, file).split(path.sep)[0];
-  if (!['index.html', 'manifest.webmanifest', 'sw.js', 'js', 'css', 'icons'].includes(top)) {
+  if (!['index.html', 'tv.html', 'manifest.webmanifest', 'sw.js', 'js', 'css', 'icons'].includes(top)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
@@ -186,9 +189,10 @@ const server = http.createServer((req, res) => {
   if (api) return handleApi(req, res, api[1]);
   serveStatic(req, res, pathname);
 });
+attachCastRelay(server); // WebSocket upgrades on /api/cast pair a TV with a controller
 
-// Only listen on this computer — nothing is exposed to the network.
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Iman Stars is running: http://localhost:${PORT}`);
+// By default only listen on this computer — nothing is exposed to the network.
+server.listen(PORT, HOST, () => {
+  console.log(`Iman Stars is running: http://${HOST === '127.0.0.1' ? 'localhost' : HOST}:${PORT}`);
   console.log(`Saving games to: ${DATA_DIR}`);
 });

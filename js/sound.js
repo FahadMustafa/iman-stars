@@ -1,3 +1,4 @@
+/* global Cast */
 // Chimes only — simple tones generated with the Web Audio API. No music, no audio files.
 const Sound = (() => {
   let ctx = null;
@@ -46,7 +47,7 @@ const Sound = (() => {
   // A major pentatonic scale, so rising streak chimes always sound pleasant.
   const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093];
 
-  return {
+  const api = {
     setEnabled(value) {
       enabled = value;
     },
@@ -75,4 +76,15 @@ const Sound = (() => {
     }),
     badge: () => play(() => { tone(1319, 0, 0.5, 0.1); tone(1760, 0.09, 0.9, 0.1); }),
   };
+
+  // Casting with sound on the TV: game cues ring there instead of here (no echo). Taps stay on the phone.
+  const TV_CUES = ['correct', 'wrong', 'clue', 'turn', 'tick', 'win', 'streak', 'golden', 'buzz', 'reward', 'drumroll', 'badge'];
+  for (const fn of TV_CUES) {
+    const local = api[fn];
+    api[fn] = (arg) => {
+      if (typeof Cast === 'undefined' || !Cast.soundOnTv()) return local(arg);
+      if (enabled) Cast.cue({ kind: 'sound', fn, arg });
+    };
+  }
+  return api;
 })();

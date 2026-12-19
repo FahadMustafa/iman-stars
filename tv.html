@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="tv-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>نجوم الإيمان على الشاشة — Iman Stars TV</title>
+  <meta name="description" content="اعرضوا مسابقة نجوم الإيمان على شاشة التلفاز. Show the Iman Stars family quiz on your TV.">
+  <meta name="theme-color" content="#0b2340">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="css/fonts/tajawal-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/evening.css">
+  <link rel="stylesheet" href="css/buzz.css">
+  <link rel="stylesheet" href="css/tv.css">
+</head>
+<body class="tv-body" data-screen="home">
+  <div class="sky" aria-hidden="true">
+    <div class="horizon"></div>
+    <img class="lantern" src="icons/lantern.svg" alt="">
+    <div class="crescent"></div>
+  </div>
+  <div id="app"></div>
+  <noscript>
+    <p>فعّل JavaScript لعرض اللعبة على الشاشة.</p>
+    <p lang="en" dir="ltr">Turn on JavaScript to show the game on this screen.</p>
+  </noscript>
+  <div id="sheet" class="sheet" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <!-- Question bank: keep in step with index.html and sw.js -->
+  <script src="js/questions.js"></script>
+  <script src="js/questions-extra-1.js"></script>
+  <script src="js/questions-extra-2.js"></script>
+  <script src="js/questions-extra-3.js"></script>
+  <script src="js/questions-more-1a.js"></script>
+  <script src="js/questions-more-1b.js"></script>
+  <script src="js/questions-more-2a.js"></script>
+  <script src="js/questions-more-2b.js"></script>
+  <script src="js/questions-more-3a.js"></script>
+  <script src="js/questions-more-3b.js"></script>
+
+  <script src="js/approvals.js"></script>
+  <script src="js/publisher.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/narrator.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/badges.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/qr.js"></script>
+  <script src="js/tv.js"></script>
+</body>
+</html>

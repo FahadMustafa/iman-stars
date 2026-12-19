@@ -31,7 +31,7 @@ for (const level of [1,2,3]) {
 
 (async () => {
   try {
-    for (const name of ['index.html','manifest.webmanifest','sw.js','robots.txt','sitemap.xml','css','icons','js']) {
+    for (const name of ['index.html','tv.html','manifest.webmanifest','sw.js','robots.txt','sitemap.xml','css','icons','js']) {
       fs.cpSync(name,out(name),{recursive:true,filter:src => !/^questions.*\.js$/.test(path.basename(src))});
     }
     fs.mkdirSync(out('tools/review'),{recursive:true});

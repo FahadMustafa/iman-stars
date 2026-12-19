@@ -1,4 +1,4 @@
-/* global S, VIEWS, Storage, Sound, FX, QUESTIONS, byId, QUICK_GAME, DEFAULT_SETTINGS, AVATARS, CHALLENGE_TIERS, migrateSettings */
+/* global S, VIEWS, Storage, Sound, FX, QUESTIONS, byId, QUICK_GAME, DEFAULT_SETTINGS, AVATARS, CHALLENGE_TIERS, migrateSettings, Cast */
 // What every button does, keyboard shortcuts, and starting the app.
 
 const ACTIONS = {
@@ -245,6 +245,20 @@ const ACTIONS = {
   saveFlag: () => saveFlag(),
   unflag: () => removeFlag(S.flagging.qid),
   closeFlag: () => closeFlag(),
+
+  // ---------- cast to TV ----------
+
+  openCast: () => {
+    if (typeof Cast === 'undefined') return;
+    if (S.flagging) closeFlag();
+    S.castSheetOpen = S.castPaused = true;
+    pauseTimer();
+    FX.openSheet();
+  },
+  closeCast: () => closeCast(),
+  castConnect: () => Cast.connect(S.castCode),
+  castDisconnect: () => Cast.disconnect(),
+  castAudio: (d) => Cast.setAudio(d.value),
   toastUndo: () => {
     const el = document.getElementById('toast');
     el.undo?.();
@@ -558,6 +572,7 @@ const AFTER_RENDER = {
           const el = document.getElementById('unlocks');
           if (el) el.innerHTML = VIEWS.unlocks(unlocked);
           Sound.badge();
+          if (typeof Cast !== 'undefined') Cast.syncState();
         });
       });
     }
@@ -641,6 +656,10 @@ document.addEventListener('input', (e) => {
     document.getElementById('roster-error').textContent = '';
   }
   if (kind === 'flagNote' && S.flagging) S.flagging.note = el.value;
+  if (kind === 'castCode') {
+    el.value = el.value.toUpperCase();
+    S.castCode = el.value;
+  }
   if (kind === 'obName') S.onboard.name = el.value;
   if (kind === 'obJoin') S.onboard.joinCode = el.value;
   if (kind === 'obCode') {
@@ -672,6 +691,11 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('submit', (e) => {
   const form = e.target.dataset.form;
+  if (form === 'cast') {
+    e.preventDefault();
+    ACTIONS.castConnect();
+    return;
+  }
   if (form === 'delete') {
     e.preventDefault();
     deleteFamily(e.target);
@@ -683,10 +707,12 @@ document.addEventListener('submit', (e) => {
   }
 });
 
-// Keyboard: 1–4 answer, T/F in the lightning round, Esc closes the flag sheet.
+// Keyboard: 1–4 answer, T/F in the lightning round, Esc closes the flag or cast sheet.
+const closeSheets = () => (S.castSheetOpen ? closeCast() : closeFlag());
 document.addEventListener('keydown', (e) => {
-  if (S.flagging && e.key === 'Tab') {
-    const nodes = document.querySelectorAll('#sheet button:not(:disabled), #sheet textarea, #sheet summary');
+  const sheetOpen = S.flagging || S.castSheetOpen;
+  if (sheetOpen && e.key === 'Tab') {
+    const nodes = document.querySelectorAll('#sheet button:not(:disabled), #sheet input, #sheet textarea, #sheet summary');
     const visible = [...nodes].filter(node => node.getClientRects().length);
     if (e.target === (e.shiftKey ? visible[0] : visible.at(-1))) {
       e.preventDefault();
@@ -700,11 +726,11 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-    if (e.key === 'Escape' && S.flagging) closeFlag();
+    if (e.key === 'Escape' && sheetOpen) closeSheets();
     return;
   }
-  if (S.flagging) {
-    if (e.key === 'Escape') closeFlag();
+  if (sheetOpen) {
+    if (e.key === 'Escape') closeSheets();
     return;
   }
   const n = Number(e.key);
@@ -936,6 +962,23 @@ function takeJoinLink() {
   }
 }
 
+function closeCast() {
+  if (!S.castSheetOpen) return;
+  S.castSheetOpen = S.castPaused = false;
+  FX.closeSheet();
+  resumeTimer();
+}
+
+// A TV's QR code opens …/?cast=CODE (or #cast=CODE): pair with that TV straight away.
+function takeCastLink() {
+  const re = /([?&#])cast=([^&#]*)&?/;
+  const m = location.search.match(re) || location.hash.match(re);
+  if (!m) return '';
+  const strip = (s) => s.replace(re, '$1').replace(/[?&#]$/, '');
+  history.replaceState(null, '', location.pathname + strip(location.search) + strip(location.hash));
+  return m[2];
+}
+
 // ---------- start ----------
 
 // Loads this family's players, settings, games and review marks. Returns whether players were saved before.
@@ -966,6 +1009,7 @@ async function init() {
   await checkPublisherBank();
   S.cfg = await Storage.config();
   const joinCode = takeJoinLink();
+  if (typeof Cast !== 'undefined') Cast.boot(takeCastLink());
   if (S.cfg.multiFamily) {
     if (joinCode && !sameCode(joinCode, Storage.family?.code)) {
       if (Storage.guest || Storage.family?.code) await loadData();

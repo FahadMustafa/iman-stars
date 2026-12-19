@@ -1,4 +1,4 @@
-/* global S, Sound, VIEWS */
+/* global S, Sound, VIEWS, Cast */
 // Visual and touch effects: confetti, score count-ups, toasts, vibration and the bottom sheet.
 const FX = (() => {
   const canvas = document.getElementById('confetti');
@@ -94,6 +94,7 @@ const FX = (() => {
     get reduced() { return motion.matches; },
     // Big celebration from the top of the screen.
     burst() {
+      if (typeof Cast !== 'undefined') Cast.cue({ kind: 'fx', fn: 'burst' });
       if (motion.matches) return;
       fit();
       for (let i = 0; i < 180; i++) {
@@ -117,6 +118,7 @@ const FX = (() => {
 
     // A small pop of confetti from an element (a right answer, a prize).
     burstFrom(el, count = 46) {
+      if (typeof Cast !== 'undefined') Cast.cue({ kind: 'fx', fn: 'burstCenter', count });
       if (motion.matches || !el) return;
       fit();
       const r = el.getBoundingClientRect();
@@ -176,14 +178,15 @@ const FX = (() => {
       sheet.inert = false;
       sheet.hidden = false;
       this.refreshSheet();
-      requestAnimationFrame(() => { if (S.flagging) sheet.classList.add('open'); });
+      requestAnimationFrame(() => { if (S.flagging || S.castSheetOpen) sheet.classList.add('open'); });
     },
 
     refreshSheet() {
       if (sheet.hidden) return;
-      const index = [...sheet.querySelectorAll('button')].indexOf(document.activeElement);
-      sheet.innerHTML = VIEWS.flagSheet();
-      (sheet.querySelectorAll('button')[index] || sheet.querySelector('button'))?.focus({ preventScroll: true });
+      const controls = 'button, input';
+      const index = [...sheet.querySelectorAll(controls)].indexOf(document.activeElement);
+      sheet.innerHTML = S.castSheetOpen ? VIEWS.castSheet() : VIEWS.flagSheet();
+      (sheet.querySelectorAll(controls)[index] || sheet.querySelector(controls))?.focus({ preventScroll: true });
     },
 
     closeSheet() {
