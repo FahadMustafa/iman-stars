@@ -1,8 +1,28 @@
 # نجوم الإيمان | Iman Stars
 
-A family Islamic quiz for two to six people sharing one screen. Each player chooses a level and a language, with Arabic as the default and English available throughout. Fiqh questions follow the Hanbali school. The game uses chimes and optional device speech.
+**[iman-stars.com](https://iman-stars.com)** turns family night into an Islamic quiz show. Two to six players share one screen, and each picks their own level and language: Arabic by default, English throughout. Grandparents and young children can play in the same game.
 
-**Question review.** On 15 December 2026, the publisher approved all 582 current questions for play in one decision. Independent scholarly review of the answers, translations and cited sources remains pending. Changes to a question invalidate its approval.
+- **582 questions** on the Quran, the prophets, the seerah, the Companions, aqeedah, worship, fiqh (Hanbali), adab and sacred places, at three levels
+- **Four kinds of question**: pick the answer, true or false, "who am I?" with clues, and put events in order
+- **Game-show rounds**: Lightning, Buzz-in, golden questions that double the score, and a Final Challenge where each player chooses how hard to go
+- **Cast to the TV**: open `/tv` on a Smart TV or laptop, pair a phone with a QR code, and the phone becomes the shared controller
+- **Arabic narration** reads the questions aloud; English uses the device's voice
+- **Learn together** and **Car mode** for discussion without scores, and practice on the questions each player missed
+- Installs as an app and plays offline. No sign-up: a family code keeps your players and history across devices
+
+[**Play now at iman-stars.com →**](https://iman-stars.com)
+
+The game uses chimes and no music. **Question review:** on 15 December 2026, the publisher approved all 582 current questions for play in one decision. Independent scholarly review of the answers, translations and cited sources remains pending. Changes to a question invalidate its approval.
+
+## Contributing
+
+Spotted a wrong answer, a weak source or a clumsy translation? [Open a content correction](https://github.com/FahadMustafa/iman-stars/issues/new/choose) with the question text and a source, or use the flag button in the game. Code changes come as pull requests; read [CONTRIBUTING](https://github.com/FahadMustafa/.github/blob/main/CONTRIBUTING.md) and the question rules under Review and build below. `npm run check`, `npm test` and `npm run build` must pass (Node 26, no dependencies to install).
+
+## Licence
+
+- Code: [MIT](LICENSE).
+- The questions in `js/questions*.js` and the review evidence in `tools/review/`: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit iman-stars.com with a link.
+- The Tajawal and Baloo 2 fonts in `css/fonts/` are under the SIL Open Font License (licence files alongside).
 
 ## Play at home
 
@@ -52,6 +72,6 @@ Add bilingual questions to `js/questions*.js`. Register new files in `index.html
 - Each entry has an ID, SHA-256 fingerprint of both languages and the answer, type, category and base level, a precise source locator, a finding, a disposition (`pending`, `withheld` or `approved`) and an approval evidence reference. Recheck edited material before updating its fingerprint or evidence.
 - `node tools/validate-questions.js --generate` regenerates the draft approval list. `node tools/build.js` builds the playable draft in `dist/`. Keep this build private.
 - `node tools/build.js --release` checks for stale approvals and empty pools and includes only approved questions. The evidence files stay outside the build. Verify all modes and roster sizes with the approved inventory before publishing.
-- `node tools/deploy.js` runs the release build, deploys the Cast room relay Worker (`cast-worker/`), and publishes to Cloudflare Pages. It can provision storage and offer to import the home household on first use. The live site is https://iman-stars.com (Pages custom domain; `www` serves the same build). `iman-stars.pages.dev` still works for families already playing there but is `noindex`, and the canonical URL points search engines to the domain.
+- `node tools/deploy.js` runs the release build and publishes it to https://iman-stars.com, together with the Cast room relay Worker (`cast-worker/`). Only the maintainer deploys.
 
 Run the isolated checks with `for test in tools/test-*.js; do node "$test" || exit 1; done` in Bash.

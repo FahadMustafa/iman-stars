@@ -1,0 +1,15 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Required status check "ci / verify". Deployment is manual (tools/deploy.js).
+  ci:
+    uses: FahadMustafa/.github/.github/workflows/node-ci.yml@main

@@ -1,0 +1,12 @@
+{
+  "name": "iman-stars",
+  "private": true,
+  "description": "Family Islamic quiz for one shared screen, Arabic first with English",
+  "license": "MIT",
+  "scripts": {
+    "check": "node tools/validate-questions.js",
+    "test": "node --test --test-concurrency=1 \"tools/test-*.js\"",
+    "build": "node tools/build.js --release",
+    "start": "node server.js"
+  }
+}

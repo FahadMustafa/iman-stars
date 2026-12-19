@@ -2,6 +2,8 @@
 
 Family Islamic quiz for one shared screen (`نجوم الإيمان`). Arabic first, English optional per player, Hanbali fiqh, chimes only (no music). Zero runtime npm dependencies.
 
+The repo is public (open source: MIT code, CC BY-SA 4.0 questions). Fahad pushes straight to `main`; outside contributors send pull requests, which must pass the required `ci / verify` check (`npm run check`, `npm test`, `npm run build` via the shared workflow in `FahadMustafa/.github`). Deployment stays manual. Everything committed is public: no secrets, personal email addresses, deployment IDs or private notes. Cloudflare details live in the beads memory `iman-stars-deploy`.
+
 ## Run, Validate & Deploy
 
 ```bash
@@ -10,7 +12,7 @@ node tools/validate-questions.js  # validate all question files (ids, types, bil
 node tools/build.js               # build dist/ for hosting and check index.html + tv.html + sw.js include all question files
 node tools/deploy.js              # build + deploy cast-worker + publish to Cloudflare Pages (https://iman-stars.com, also https://iman-stars.pages.dev) via npx wrangler@4
 node tools/reports.js [--local]   # list player question reports by question (hosted KV, or data/reports.json)
-for t in tools/test-*.js; do node $t || echo FAIL $t; done   # all test suites
+npm test                          # all tools/test-*.js suites (node --test); npm run check / npm run build = validate / release build
 ```
 
 ## Architecture Overview
@@ -18,13 +20,13 @@ for t in tools/test-*.js; do node $t || echo FAIL $t; done   # all test suites
 - Static vanilla JS/CSS PWA (`index.html`, `tv.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/`, `icons/`).
 - Question bank: 582 bilingual (`ar`/`en`) questions across `js/questions*.js` (`mcq`, `tf`, `who`, `order` types; levels 1–3). Any new `js/questions*.js` file must be listed in `index.html`, `tv.html`, and `sw.js` (`tools/build.js` enforces this).
 - Local mode: `server.js` serves static files on `127.0.0.1:5050` and persists `history`, `profiles` and `review` to `data/*.json` (gitignored).
-- Live at https://iman-stars.com (Pages custom domain, zone on the same Cloudflare account; Search Console verified). `functions/_middleware.js` 301s `www` to the apex; `tools/build.js` writes `dist/_routes.json` so Functions run only for `/` and `/api/*`, plus `robots.txt`, `sitemap.xml` and `_headers` (`iman-stars.pages.dev` is `noindex` but kept working for existing families' local data).
-- Hosted mode: Cloudflare Pages + KV + Durable Object (`wrangler.toml`, KV binding `STORE`, DO binding `CAST_ROOM` → `iman-stars-cast`, project `iman-stars`, state in `.deploy-state.json`). `functions/api/[name].js` implements multi-family storage keyed by a SHA-256 hash of each family's normalized code (with per-IP rate limiting).
+- Live at https://iman-stars.com (Search Console verified). `functions/_middleware.js` 301s `www` to the apex; `tools/build.js` writes `dist/_routes.json` so Functions run only for `/` and `/api/*`, plus `robots.txt`, `sitemap.xml` and `_headers` (`iman-stars.pages.dev` is `noindex` but kept working for existing families' local data).
+- Hosted mode: Cloudflare Pages + KV + Durable Object (`wrangler.toml`, KV binding `STORE`, DO binding `CAST_ROOM` → `iman-stars-cast`, project `iman-stars`; `.deploy-state.json` and root `wrangler.toml` are untracked local files, see beads memory `iman-stars-deploy`). `functions/api/[name].js` implements multi-family storage keyed by a SHA-256 hash of each family's normalized code (with per-IP rate limiting).
 - Question reports: the flag sheet hides a question for the family and, unless turned off, POSTs an anonymous report (id, revision, language, reasons, opt-in note) to `functions/api/report.js` (KV `report:*` keys, report in key metadata, 30/hour per IP). `server.js` reuses its `parseReport` and appends to `data/reports.json`. Flags store `rev` and hide only that revision, so an edited question returns.
 - Cast to TV: `tv.html` (`js/tv.js`, `js/qr.js`, `css/tv.css`) shows a 10-foot stage with QR/4-char code pairing; `js/cast.js` drives it from the host phone over `/api/cast` WebSockets (in production via `functions/api/cast.js` + `cast-worker/` SQLite Durable Object `CastRoom`; locally via `tools/cast-relay.js` in `server.js`).
 - Updates: `sw.js` is network-first; `js/actions.js` calls `registration.update()` on visibility and hourly, and `render()` reloads at the home screen once a new service worker takes over.
 - Arabic narration: Gemini Achird clips generated offline by `tools/narration.js` into `.narration/` (gitignored), bundled by `tools/build.js` into `dist/audio/` (content-hashed MP3s + `audio/index.json`), played by `js/narrator.js`; English uses device speech.
-- Git remote `origin` (`FahadMustafa/iman-stars`, private) uses a repo-local credential helper pointing at the `FahadMustafa` `gh` account.
+- Git remote `origin` (`FahadMustafa/iman-stars`, public) uses a repo-local credential helper pointing at the `FahadMustafa` `gh` account. Never add a beads Dolt remote: it would publish the issue database.
 
 ## Conventions & Patterns
 
@@ -32,8 +34,8 @@ for t in tools/test-*.js; do node $t || echo FAIL $t; done   # all test suites
 - Keep `REASONS` in `functions/api/report.js` in step with `FLAG_REASONS` in `js/game.js`. `revisionOf()` lives in `js/publisher.js` (shared by the browser, `tools/reports.js` and tests).
 - Keep `AVATARS` in `js/tv.js` in step with `js/game.js`, and keep `CAST_CHARS` in step across `cast-worker/index.js`, `functions/api/cast.js`, `tools/cast-relay.js`, `js/cast.js` and `js/tv.js`.
 - Fixing a reported question: edit it (its revision changes, so old reports show as stale and family flags release it), get publisher approval again, then deploy.
-- New public files need adding to `PUBLIC` in `tools/build.js` and the file list in `tools/test-release.js`.
-- After `node tools/deploy.js`, run `git checkout -- .deploy-state.json` (deploy rewrites it).
+- New public files need adding to `PUBLIC` in `tools/build.js` and the file list in `tools/test-release.js`. A new `tools/test-*.js` suite is picked up by `npm test` automatically.
+- Never delete `.deploy-state.json`: without it `tools/deploy.js` creates a new KV namespace and families lose their data.
 - Run `node tools/validate-questions.js` after editing any question file, and `node tools/build.js` after adding files or changing `sw.js`.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:46cd31e7 -->

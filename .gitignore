@@ -15,3 +15,7 @@ data/
 
 # Offline narration drafts and review audio
 .narration/
+
+# Deploy state and the Pages config deploy.js writes from it (see beads memory iman-stars-deploy)
+.deploy-state.json
+/wrangler.toml
