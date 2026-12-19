@@ -26,9 +26,9 @@ To report a wrong answer, a weak source or a clumsy translation, [open a content
 
 ## Play at home
 
-Run `node server.js` and open http://localhost:5050, or double-click `start.bat` on Windows. The server needs no npm packages and saves one household in `data/`. For testing, point `DATA_DIR` at a temporary folder. Set `HOST=0.0.0.0` if you want another device on your home Wi-Fi (such as a TV or phone) to reach the local server.
+Run `node server.js` and open http://localhost:5050, or double-click `start.bat` on Windows. The server needs no npm packages and saves one household in `data/`. For testing, point `DATA_DIR` at a temporary folder. Set `HOST=0.0.0.0` if you want another device on your home Wi-Fi (such as a TV or phone) to reach the local server. It answers only to localhost, this computer's name (also as `name.local`) and its current addresses, and accepts changes only from its own pages. If you reach it under another name, for example through port forwarding, list it in `ALLOWED_HOSTS`, separated by commas (`ALLOWED_HOSTS=quiz.home.arpa,192.168.1.20:8080`).
 
-**Cast to TV.** Open `/tv` on a Smart TV browser, a laptop plugged into HDMI, or a tablet propped up on the table. Scan the QR code with a phone, or tap the TV button in the top bar and enter the 4-character code. The phone becomes the shared controller, and the TV shows a 10-foot stage with chimes and narration. Your family code and history stay on the phone; the room relay keeps no family data and locks the room to the paired phone. For Apple TV or browserless Chromecasts, mirror your screen with AirPlay or Cast Screen instead.
+**Cast to TV.** Open `/tv` on a Smart TV browser, a laptop plugged into HDMI, or a tablet propped up on the table. Scan the QR code with a phone, or tap the TV button in the top bar and enter the 6-character code. The phone becomes the shared controller, and the TV shows a 10-foot stage with chimes and narration. Your family code and history stay on the phone; the room relay keeps no family data and locks the room to the paired phone and TV until the phone disconnects. For Apple TV or browserless Chromecasts, mirror your screen with AirPlay or Cast Screen instead.
 
 Choose **Play now** to start a guest game. Edit the two nicknames or add players, then start. A guest can keep playing locally or transfer the latest result to a family. Export a backup first to keep earlier guest games and notes.
 
@@ -44,7 +44,7 @@ Choose **Play now** to start a guest game. Edit the two nicknames or add players
 
 ## Family data
 
-The hosted version stores profiles, settings, completed games and review notes in Cloudflare KV. Use nicknames. The browser remembers the family code. Anyone with the code can read, change or delete the family’s data. **Add another device** includes the code in the link. **Invite another family** shares the public address.
+The hosted version stores profiles, settings, the newest 500 completed games and review notes in Cloudflare KV. Use nicknames. The browser remembers the family code. A new family code needs at least 12 letters or numbers and cannot be only digits or one repeated character; the suggested code always qualifies. Families created earlier keep their codes. Anyone with the code can read, change or delete the family’s data. **Add another device** includes the code in the link. **Invite another family** shares the public address.
 
 Clearing scores keeps profiles and notes. Leaving removes the family from this browser. Deleting a hosted family requires an online connection and a fresh code confirmation. The server reserves the hashed code permanently to prevent reuse.
 
@@ -54,7 +54,7 @@ Flagging hides that version of a question for the family and pauses the clock. O
 
 **Reports to the team.** Saving a flag also sends an anonymous report to `/api/report` unless the player turns it off. The report contains the question ID, revision, language and reasons, plus the note only when the player ticks **Include my note**. It never includes names, the family code or the IP address.
 
-Each device can send 30 reports an hour, counted under its IP address for one hour (as wrong family codes already are). Reports sent offline are dropped, but the family flag still applies. `node tools/reports.js` lists them by question; use `--local` for `data/reports.json` from `node server.js`. A report on an older revision is marked stale. To fix a question, edit it, get publisher approval again and deploy.
+Each device can send 30 reports an hour, counted under its IP address for one hour (as wrong family codes and new families already are). Reports are kept for 180 days. Reports sent offline are dropped, but the family flag still applies. `node tools/reports.js` lists them by question; use `--local` for `data/reports.json` from `node server.js`. A report on an older revision is marked stale. To fix a question, edit it, get publisher approval again and deploy.
 
 **Updates.** Open apps check for a new version when they come back into view and every hour. The new version loads at the home screen, never mid-game.
 

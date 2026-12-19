@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { summarize } = require('./reports');
+const { summarize, printable } = require('./reports');
 const { revisionOf } = require('../js/publisher.js');
 
 (async () => {
@@ -22,17 +22,39 @@ const { revisionOf } = require('../js/publisher.js');
   assert.equal(parseReport({ ...ok, family: 'secret' }).family, undefined, 'unknown fields are never stored');
 
   const kv = new Map();
-  const env = { STORE: { get: async (k) => kv.get(k)?.value ?? null, put: async (k, value, opts) => kv.set(k, { value, ...opts }) } };
-  const post = (body) => onRequestPost({ env, request: new Request('https://x.test/api/report', {
-    method: 'POST', headers: { 'CF-Connecting-IP': '1.2.3.4' }, body: typeof body === 'string' ? body : JSON.stringify(body) }) });
+  let kvDown = false;
+  const used = new Map();
+  // Counts like the RateLimiter Durable Object (tested in tools/test-family.js).
+  const RATE_LIMIT = { idFromName: (n) => n, get: (id) => ({ fetch: async (url) => {
+    const n = (used.get(id) || 0) + 1;
+    const ok = n <= Number(new URL(url).searchParams.get('max'));
+    if (ok) used.set(id, n);
+    return Response.json({ ok });
+  } }) };
+  const env = { RATE_LIMIT, STORE: { get: async (k) => kv.get(k)?.value ?? null,
+    put: async (k, value, opts) => { if (kvDown) throw Error('KV down'); kv.set(k, { value, ...opts }); } } };
+  const post = (body, { origin = 'https://iman-stars.com', type = 'application/json', e = env } = {}) => onRequestPost({ env: e, request: new Request('https://x.test/api/report', {
+    method: 'POST', headers: { 'CF-Connecting-IP': '1.2.3.4', ...(origin ? { Origin: origin } : {}), ...(type ? { 'Content-Type': type } : {}) },
+    body: typeof body === 'string' ? body : JSON.stringify(body) }) });
+  assert.equal((await post(ok, { origin: null })).status, 403, 'same-site Origin required');
+  assert.equal((await post(ok, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post(ok, { type: 'text/plain' })).status, 415, 'JSON required');
+  assert.equal((await post('x'.repeat(5000))).status, 413);
   assert.equal((await post(ok)).status, 200);
   const stored = [...kv].find(([k]) => k.startsWith('report:'));
   assert.deepEqual(stored[1].metadata, parseReport(ok));
+  assert.equal(stored[1].expirationTtl, 180 * 24 * 3600, 'reports expire after 180 days');
   assert.equal((await post('{nope')).status, 400);
   assert.equal((await post({ ...ok, id: 'x' })).status, 400);
   for (let i = 1; i < 30; i++) assert.equal((await post(ok)).status, 200);
   assert.equal((await post(ok)).status, 429, 'per-device hourly limit');
   assert.equal([...kv.keys()].filter((k) => k.startsWith('report:')).length, 30);
+  // Fail closed: no limiter or a failed write is an error, never a silent pass.
+  assert.equal((await post(ok, { e: { STORE: env.STORE } })).status, 429);
+  used.clear();
+  kvDown = true;
+  assert.equal((await post(ok)).status, 503);
+  kvDown = false;
 
   const q = { id: '1-01', level: 1, type: 'tf', cat: 'quran', q: { ar: 'أ', en: 'A' }, answer: true };
   const rev = revisionOf(q);
@@ -44,6 +66,12 @@ const { revisionOf } = require('../js/publisher.js');
   ], { [q.id]: q });
   assert.deepEqual(groups[0], { id: q.id, count: 2, reasons: { wrong: 2, unclear: 1 }, notes: ['[ar] خطأ'], stale: 1, latest: '2026-12-16T02' });
   assert.equal(groups[1].unknown, true);
+
+  // Report notes reach the maintainer's terminal: no escape sequences or control characters survive.
+  assert.equal(printable('ok\x1b[2J\x1b[31mred\x1b[0m\x1b]0;title\x07 done\r\n\x07\u202e'), 'okred done');
+  assert.equal(printable('ملاحظة عربية 🌙'), 'ملاحظة عربية 🌙');
+  const [noisy] = summarize([{ id: q.id, revision: rev, language: 'en', reasons: ['other'], note: 'hi\x1b]52;c;ZXZpbA==\x07!', at: '1' }], { [q.id]: q });
+  assert.deepEqual(noisy.notes, ['[en] hi!']);
 
   // A family flag hides only the revision it was raised on; older flags without a revision keep hiding.
   const game = fs.readFileSync('js/game.js', 'utf8');

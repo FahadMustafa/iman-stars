@@ -71,6 +71,12 @@ if (missing.length) {
   process.exit(1);
 }
 
+// Scripts only from this site, so injected markup can't run. Templates set colours with style="--player:…",
+// which older TV browsers only allow through style-src (they ignore style-src-attr).
+const CSP = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self'", "font-src 'self'",
+  "connect-src 'self' wss://iman-stars.com wss://iman-stars.pages.dev wss://*.iman-stars.pages.dev",
+  "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+
 // Cloudflare Pages headers: always check for a fresh page and service worker.
 fs.writeFileSync(path.join(DIST, '_headers'), [
   '/',
@@ -94,6 +100,7 @@ fs.writeFileSync(path.join(DIST, '_headers'), [
   '/*',
   '  X-Content-Type-Options: nosniff',
   '  Referrer-Policy: same-origin',
+  `  Content-Security-Policy: ${CSP}`,
   // Keep search engines on https://iman-stars.com; iman-stars.pages.dev stays playable (preview builds are noindex by default) for existing families.
   'https://:project.pages.dev/*',
   '  X-Robots-Tag: noindex',

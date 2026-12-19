@@ -41,18 +41,30 @@ const DEFAULT_SETTINGS = {
   rounds: ['mcq', 'who', 'order', 'lightning', 'buzz', 'board', 'challenge'],
 };
 
+const MODES = ['quick', 'full', 'car', 'learn'];
+const plain = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+const SETTING_OK = {
+  uiLang: (v) => v === 'ar' || v === 'en',
+  sound: (v) => typeof v === 'boolean', vibrate: (v) => typeof v === 'boolean', readAloud: (v) => typeof v === 'boolean',
+  surprises: (v) => typeof v === 'boolean', verifiedOnly: (v) => typeof v === 'boolean',
+  perRound: (v) => [1, 2, 3].includes(v),
+  mode: (v) => MODES.includes(v),
+};
+
 // Brings saved or imported settings up to date without switching back on rounds the family turned off.
+// Anything of the wrong type is dropped, so the default for that setting applies.
 function migrateSettings(saved = {}) {
-  const out = { ...saved };
-  if (Array.isArray(out.rounds)) {
-    let rounds = out.rounds.map((r) => (r === 'wager' ? 'challenge' : r));
-    if (!out.v || out.v < 2) rounds = [...rounds, 'order', 'lightning', 'buzz']; // rounds added in v2
+  const src = plain(saved);
+  const out = {};
+  for (const [key, ok] of Object.entries(SETTING_OK)) if (ok(src[key])) out[key] = src[key];
+  if (Array.isArray(src.rounds)) {
+    let rounds = src.rounds.map((r) => (r === 'wager' ? 'challenge' : r));
+    if (!src.v || src.v < 2) rounds = [...rounds, 'order', 'lightning', 'buzz']; // rounds added in v2
     out.rounds = ROUND_ORDER.filter((r) => rounds.includes(r));
     if (!out.rounds.length) delete out.rounds;
   }
   // v3 had a timer on/off switch: off becomes relaxed, on or missing becomes standard.
-  if (!PACES.includes(out.pace)) out.pace = out.timer === false ? 'relaxed' : 'standard';
-  delete out.timer;
+  out.pace = PACES.includes(src.pace) ? src.pace : src.timer === false ? 'relaxed' : 'standard';
   out.v = DEFAULT_SETTINGS.v;
   return out;
 }
@@ -80,12 +92,14 @@ QUESTIONS.forEach((q) => { q.baseLevel = q.level; });
 // ---------- helpers ----------
 
 function tr(lang, key, vars) {
-  let s = I18N[lang]?.[key] ?? I18N.ar[key] ?? key;
+  // An unknown key may come from saved or imported data, so it is shown as text, never markup.
+  let s = (Object.hasOwn(I18N[lang] || {}, key) ? I18N[lang][key] : Object.hasOwn(I18N.ar, key) ? I18N.ar[key] : esc(key));
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
   return s;
 }
 const t = (key, vars) => tr(S.settings.uiLang, key, vars);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0); // a count or score from saved data, always a number
 const pick = (obj, lang) => (obj ? obj[lang] ?? obj.ar : '');
 const dirOf = (lang) => (lang === 'ar' ? 'rtl' : 'ltr');
 const stars = (n) => '⭐'.repeat(n);
@@ -141,7 +155,14 @@ function normCode(code) {
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
-const MIN_CODE = 8;
+const MIN_CODE = 8; // existing families keep working with 8+ characters
+const NEW_CODE = 12;
+// Why a new family code is refused ('short' or 'weak'), or '' when it is fine. Keep in step with functions/api/[name].js.
+function codeProblem(code) {
+  const norm = normCode(code);
+  if (norm.length < NEW_CODE || norm.length > 60) return 'short';
+  return /^\d+$/.test(norm) || /^(.)\1*$/u.test(norm) ? 'weak' : '';
+}
 const sameCode = (a, b) => !!a && !!b && normCode(a) === normCode(b);
 
 // The default code: 18 random characters from 31 easy-to-read ones (no 0/o, 1/l/i), ~89 bits,
@@ -164,11 +185,49 @@ const siteLink = () => `${location.origin}${location.pathname}`;
 // Older saves stored a flag as just a date string.
 function normalizeReview(review) {
   const flags = {};
-  for (const [id, f] of Object.entries(review?.flags || {})) {
-    flags[id] = typeof f === 'string' ? { at: f, reasons: [], note: '', by: '' } : { reasons: [], note: '', by: '', ...f };
+  for (const [id, f] of Object.entries(plain(review?.flags))) {
+    if (typeof f === 'string') flags[id] = { at: f, reasons: [], note: '', by: '' };
+    else if (f && typeof f === 'object') {
+      flags[id] = { ...f, at: String(f.at ?? ''), note: String(f.note ?? ''), by: String(f.by ?? ''),
+        reasons: Array.isArray(f.reasons) ? FLAG_REASONS.filter((r) => f.reasons.includes(r)) : [] };
+    }
   }
-  return { verified: review?.verified || {}, flags, retired: review?.retired || {}, levels: review?.levels || {} };
+  const levels = Object.fromEntries(Object.entries(plain(review?.levels)).filter(([, l]) => [1, 2, 3].includes(l)));
+  return { verified: plain(review?.verified), flags, retired: plain(review?.retired), levels };
 }
+
+// Saved, synced or imported players and games: wrong types are dropped or defaulted before anything renders them.
+function cleanPlayer(p, i) {
+  if (!p || typeof p !== 'object') return null;
+  const out = {
+    ...p,
+    id: typeof p.id === 'string' && p.id ? p.id : `p${i}`,
+    name: String(p.name ?? ''),
+    avatar: AVATARS.includes(p.avatar) ? p.avatar : AVATARS[0],
+    level: [1, 2, 3].includes(p.level) ? p.level : 1,
+    lang: p.lang === 'en' ? 'en' : 'ar',
+  };
+  if (!Number.isInteger(out.colour)) delete out.colour;
+  if (out.practised) out.practised = plain(out.practised);
+  return out;
+}
+const cleanPlayers = (list) => (Array.isArray(list) ? list.map(cleanPlayer).filter(Boolean) : []);
+function cleanGame(g) {
+  if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
+  const stats = (st) => {
+    const out = { cats: {} };
+    for (const [k, v] of Object.entries(plain(st))) if (k !== 'cats') out[k] = num(v);
+    for (const [cat, v] of Object.entries(plain(st?.cats))) if (Array.isArray(v)) out.cats[cat] = [num(v[0]), num(v[1])];
+    return out;
+  };
+  const players = (Array.isArray(g.players) ? g.players : []).filter((p) => p && typeof p === 'object').map((p) => ({
+    ...p, name: String(p.name ?? ''), score: num(p.score), correct: num(p.correct), answered: num(p.answered),
+    level: [1, 2, 3].includes(p.level) ? p.level : 1, stats: stats(p.stats),
+  }));
+  return { ...g, mode: String(g.mode ?? ''), players, winners: Array.isArray(g.winners) ? g.winners.map(String) : [],
+    qids: Array.isArray(g.qids) ? g.qids.filter((id) => typeof id === 'string') : [] };
+}
+const cleanHistory = (list) => (Array.isArray(list) ? list.map(cleanGame).filter(Boolean) : []);
 
 // Parents can move a question to another level from the review screen.
 function applyLevelOverrides() {
@@ -1058,7 +1117,7 @@ async function saveFinishedGame() {
     durationSec: Math.round((Date.now() - g.startedAt) / 1000),
   };
   const epoch = Storage.session;
-  const history = await Storage.addGame(record);
+  const history = cleanHistory(await Storage.addGame(record));
   if (epoch !== Storage.session) return;
   S.history = history;
   // What each player unlocked in this game.
@@ -1084,8 +1143,8 @@ function standings() {
       s.avatar = p.avatar;
       s.colour = p.colour;
       s.games++;
-      s.points += p.score;
-      s.best = Math.max(s.best, p.score);
+      s.points += num(p.score);
+      s.best = Math.max(s.best, num(p.score));
       s.correct += p.correct || 0;
       s.answered += p.answered || 0;
       if (winners.includes(p.name)) s.wins++;

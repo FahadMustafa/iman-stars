@@ -1,6 +1,7 @@
-# Cast to Screen relay: one Durable Object per 4-character room code.
+# Cast to Screen relay: one Durable Object per 6-character room code, plus the per-IP RateLimiter
+# used by the Pages Functions.
 # Deploy with: npx wrangler@4 deploy --config cast-worker/wrangler.toml
-# The Pages project reaches it through a CAST_ROOM binding with script_name = "iman-stars-cast".
+# The Pages project reaches them through CAST_ROOM and RATE_LIMIT bindings with script_name = "iman-stars-cast".
 name = "iman-stars-cast"
 main = "index.js"
 compatibility_date = "2025-01-01"
@@ -9,7 +10,15 @@ compatibility_date = "2025-01-01"
 name = "CAST_ROOM"
 class_name = "CastRoom"
 
+[[durable_objects.bindings]]
+name = "RATE_LIMIT"
+class_name = "RateLimiter"
+
 # SQLite-backed Durable Objects are available on the Workers Free plan.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["CastRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["RateLimiter"]

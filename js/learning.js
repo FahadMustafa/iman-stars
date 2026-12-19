@@ -29,7 +29,7 @@ function gameOutcomes(g) {
   const result = [];
   for (const round of g.rounds) {
     for (const turn of round.turns) {
-      if (turn.log) {
+      if (Array.isArray(turn.log)) {
         for (const l of turn.log) result.push(outcome(l.qid, l.correct ? 'correct' : 'miss', turn.pid));
       } else if (turn.result && turn.qid) {
         const state = turn.result.correct ? 'correct' : turn.steal?.correct ? 'rescued'
@@ -138,7 +138,7 @@ function recap(outcomes, players = []) {
         <p class="source">${esc(q.source[lang])}</p>${flagBtn(q.id)}</details>`;
     }).join('')}
     ${players.map(p => `<div class="line"><button class="quiet" data-action="profile" data-name="${esc(p.name)}"><bdi>${esc(p.name)}</bdi></button>
-      ${S.game.stats[p.id].steals ? t('familyRescue') : S.game.correct[p.id] ? t('familyCorrect',{n:S.game.correct[p.id]}) : t('familyJoined')}</div>`).join('')}
+      ${S.game.stats[p.id].steals ? t('familyRescue') : S.game.correct[p.id] ? t('familyCorrect',{n:num(S.game.correct[p.id])}) : t('familyJoined')}</div>`).join('')}
     <button class="quiet" data-action="go" data-to="constellation">${icon('sky')} ${t('ourSky')}</button>
   </section>`;
 }
@@ -184,7 +184,7 @@ async function advanceReading() {
       Storage.saveGame(null);
       const record = { id: g.id, outcomeVersion: 1, mode: 'learn', players: [], winners: [], qids: c.asked, outcomes: c.outcomes };
       const epoch = Storage.session;
-      const history = await Storage.addGame(record);
+      const history = cleanHistory(await Storage.addGame(record));
       if (epoch === Storage.session) S.history = history;
       if (g !== S.game || S.screen !== 'car') return;
     }

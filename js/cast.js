@@ -37,13 +37,13 @@ const Cast = (() => {
     return tok;
   }
 
-  // Accepts "k7m4", "K7-M4" or a scanned link like https://iman-stars.com/?cast=K7M4.
+  // Accepts "k7m4qx", "K7M-4QX" or a scanned link like https://iman-stars.com/?cast=K7M4QX.
   function normalize(input) {
     let s = String(input ?? '').trim();
     const link = s.match(/[?#&]cast=([^&#\s]*)/i);
     if (link) s = link[1];
     s = s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return s.length === 4 && [...s].every((c) => CAST_CHARS.includes(c)) ? s : null;
+    return s.length === 6 && [...s].every((c) => CAST_CHARS.includes(c)) ? s : null;
   }
 
   function send(msg) {

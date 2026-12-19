@@ -50,7 +50,8 @@ function readSnapshot() {
   const s = Storage.gameSnapshot();
   try {
     const g = s?.game;
-    const ok = s.v === SNAP_V && PLAY_SCREENS.includes(s.screen) && snapshottable(g) && !g.saved &&
+    const ints = (a) => Array.isArray(a) && a.every(Number.isInteger);
+    const ok = s.v === SNAP_V && PLAY_SCREENS.includes(s.screen) && snapshottable(g) && !g.saved && [undefined, 'ar', 'en'].includes(g?.lang) &&
       Array.isArray(s.players) && s.players.length === S.players.length && s.players.every((p,i) =>
         p && Object.hasOwn(g.scores, p.id) && ['id','name','level','lang'].every(key => p[key] === S.players[i][key])) &&
       (!s.timer || (Number.isFinite(s.timer.left) && s.timer.left >= 0 && s.timer.total > 0)) &&
@@ -58,8 +59,9 @@ function readSnapshot() {
         (!PUBLISHER.release || publisherIds.has(id)) && (!S.settings.verifiedOnly || S.review.verified[id]) && !S.review.retired[id]) &&
       (['car','learn'].includes(g.mode) ? s.screen === 'car' && byId[g.car?.cur?.qid] &&
         (g.mode !== 'learn' || Array.isArray(g.car.queue)) : Array.isArray(g.rounds) &&
+        Number.isInteger(g.r) && Number.isInteger(g.t) &&
         (g.rounds[g.r]?.turns[g.t] || (['roundEnd','stars'].includes(s.screen) && g.t === g.rounds[g.r]?.turns.length)) &&
-        g.rounds.every((r) => r.turns.every((tn) => !tn.qid || byId[tn.qid])));
+        g.rounds.every((r) => r.turns.every((tn) => (!tn.qid || byId[tn.qid]) && (tn.order == null || ints(tn.order)))));
     return ok ? s : null;
   } catch {
     return null;

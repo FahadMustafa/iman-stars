@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 
 const CAST_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0 or 1: easy to read off a TV
-const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
+const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
 const TOKEN_RE = /^[a-zA-Z0-9_-]{12,64}$/;
 const MAX_BYTES = 65536;
 const IDLE_MS = 2 * 60 * 60 * 1000;
@@ -107,7 +107,7 @@ class Conn {
   }
 }
 
-function attachCastRelay(server, { path = '/api/cast', idleMs = IDLE_MS } = {}) {
+function attachCastRelay(server, { path = '/api/cast', idleMs = IDLE_MS, allow = () => true } = {}) {
   const rooms = new Map(); // code -> { tvToken, hostToken, tv, host, timer }
 
   const send = (conn, msg) => conn?.send(JSON.stringify(msg));
@@ -132,7 +132,8 @@ function attachCastRelay(server, { path = '/api/cast', idleMs = IDLE_MS } = {}) 
     const room = rooms.get(code);
     conn.room = room;
     if (conn.role === 'tv') {
-      if (room.tv && room.tvToken !== token) return drop(null, conn, 4009, 'room_in_use');
+      // A new TV may only claim a free room: while a phone holds the pairing, only the paired TV's token gets in.
+      if (room.tvToken !== token && (room.tv || room.hostToken)) return drop(null, conn, 4009, 'room_in_use');
       if (room.tv) drop(room, room.tv, 4010, 'replaced');
       if (room.tvToken !== token) {
         // A new TV claims a free code: forget the previous pairing.
@@ -191,6 +192,10 @@ function attachCastRelay(server, { path = '/api/cast', idleMs = IDLE_MS } = {}) 
     const key = req.headers['sec-websocket-key'];
     if (url.pathname !== path || String(req.headers.upgrade).toLowerCase() !== 'websocket' || !key) {
       socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (!allow(req)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
     const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');

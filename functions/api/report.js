@@ -4,6 +4,8 @@
 
 const REASONS = ['easy', 'hard', 'wrong', 'unclear', 'translation', 'source', 'other']; // keep in step with FLAG_REASONS in js/game.js
 const MAX_PER_HOUR = 30;
+const MAX_BYTES = 4000;
+const REPORT_TTL = 180 * 24 * 3600; // half a year: long enough to fix a question, short enough not to pile up
 
 const json = (status, value) => new Response(JSON.stringify(value), {
   status,
@@ -26,23 +28,71 @@ export function parseReport(body) {
   return report;
 }
 
+// ---- shared guard: keep identical in functions/api/[name].js, report.js and cast.js (tools/test-family.js checks) ----
+const SITE = /^(https:\/\/((www\.)?iman-stars\.com|([a-z0-9-]+\.)?iman-stars\.pages\.dev)|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/;
+const sameSite = (request) => SITE.test(request.headers.get('Origin') || '');
+const isJson = (request) => /^application\/json\s*(;|$)/i.test(request.headers.get('Content-Type') || '');
+// IPv6 users usually hold a whole /64, so count it as one address.
+function ipBucket(request) {
+  const ip = (request.headers.get('CF-Connecting-IP') || 'unknown').toLowerCase();
+  if (!ip.includes(':') || ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1);
+  const [head, tail] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map((g) => g.padStart(4, '0')).join(':')}::/64`;
+}
+// Atomic per-IP hourly counter in the RateLimiter Durable Object (cast-worker/). Any failure counts as over the limit.
+async function limit(env, name, request, max, op = 'take') {
+  try {
+    const stub = env.RATE_LIMIT.get(env.RATE_LIMIT.idFromName(`${name}:${ipBucket(request)}`));
+    const res = await stub.fetch(`https://limit/${op}?max=${max}&sec=3600`, { method: 'POST' });
+    return res.ok && (await res.json()).ok === true;
+  } catch {
+    return false;
+  }
+}
+// Reads at most max bytes, refusing early on a declared Content-Length.
+async function readBody(request, max) {
+  if (Number(request.headers.get('Content-Length')) > max) throw Object.assign(new Error('Too large'), { status: 413 });
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      reader.cancel().catch(() => {});
+      throw Object.assign(new Error('Too large'), { status: 413 });
+    }
+    parts.push(value);
+  }
+  const text = await new Blob(parts).text();
+  return text ? JSON.parse(text) : null;
+}
+// ---- end shared guard ----
+
 export async function onRequestPost({ request, env }) {
   if (!env.STORE) return json(500, { error: 'KV namespace STORE is not bound' });
-  const limitKey = `rl:report:${request.headers.get('CF-Connecting-IP') || 'unknown'}`;
-  const sent = Number(await env.STORE.get(limitKey)) || 0;
-  if (sent >= MAX_PER_HOUR) return json(429, { error: 'slow' });
+  if (!sameSite(request)) return json(403, { error: 'origin' });
+  if (!isJson(request)) return json(415, { error: 'json' });
 
   let report = null;
   try {
-    const text = await request.text();
-    if (text.length <= 4000) report = parseReport(JSON.parse(text));
-  } catch {
-    /* falls through to 400 */
+    report = parseReport(await readBody(request, MAX_BYTES));
+  } catch (e) {
+    if (e.status === 413) return json(413, { error: 'Too large' });
   }
   if (!report) return json(400, { error: 'Bad report' });
+  if (!(await limit(env, 'report', request, MAX_PER_HOUR))) return json(429, { error: 'slow' });
 
-  await env.STORE.put(limitKey, String(sent + 1), { expirationTtl: 3600 });
-  // The report lives in the key's metadata so one list call returns every report.
-  await env.STORE.put(`report:${new Date().toISOString()}:${crypto.randomUUID().slice(0, 8)}`, '', { metadata: report });
+  try {
+    // The report lives in the key's metadata so one list call returns every report.
+    await env.STORE.put(`report:${new Date().toISOString()}:${crypto.randomUUID().slice(0, 8)}`, '', { metadata: report, expirationTtl: REPORT_TTL });
+  } catch {
+    return json(503, { error: 'retry' });
+  }
   return json(200, { ok: true });
 }

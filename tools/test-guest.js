@@ -20,7 +20,7 @@ function makeStorage(initial = {}, { offline = false } = {}) {
       removeItem: (k) => store.delete(k),
     },
     window: { addEventListener() {} },
-    AbortController, setTimeout, clearTimeout, encodeURIComponent,
+    AbortController, setTimeout, clearTimeout, encodeURIComponent, TextEncoder,
     fetch: async (url, opts) => {
       const name = url.replace('api/', '');
       requests.push(`${opts.method} ${name}`);
@@ -102,11 +102,23 @@ function makeStorage(initial = {}, { offline = false } = {}) {
     vm.createContext(ctx);
     const game = src('js/game.js');
     const grab = (re) => game.match(re)[0];
-    vm.runInContext(`${grab(/function normCode[\s\S]*?\n}\n/)}${grab(/const CODE_CHARS[\s\S]*?function suggestCode[\s\S]*?\n}\n/)}
-      this.normCode = normCode; this.suggestCode = suggestCode; this.STRONG = STRONG_CODE;`, ctx);
+    vm.runInContext(`${grab(/function normCode[\s\S]*?\n}\n/)}${grab(/const NEW_CODE[\s\S]*?function codeProblem[\s\S]*?\n}\n/)}${grab(/const CODE_CHARS[\s\S]*?function suggestCode[\s\S]*?\n}\n/)}
+      this.normCode = normCode; this.codeProblem = codeProblem; this.suggestCode = suggestCode; this.STRONG = STRONG_CODE;`, ctx);
     const fn = src('functions/api/[name].js');
-    const normalize = vm.runInNewContext(`${fn.match(/function normalize[\s\S]*?\n}\n/)[0]}; normalize`);
-    assert.match(src('tools/deploy.js'), /function normalize\[\\s\\S\]/, 'deploy reuses the Pages normalize');
+    const server = vm.runInNewContext(`${fn.match(/function normalize[\s\S]*?\n}\n/)[0]}${fn.match(/const NEW_CODE[\s\S]*?function codeProblem[\s\S]*?\n}\n/)[0]}; ({ normalize, codeProblem })`);
+    const { normalize } = server;
+    assert.match(src('tools/deploy.js'), /\['normalize', 'codeProblem'\]/, 'deploy reuses the Pages normalize and code rules');
+
+    // New family codes: 12+ normalized characters, not all digits, not one repeated character. Browser and server agree.
+    const verdicts = {
+      'Golden-Palm-47': '', 'نخلة ذهبية ٤٧٩': '', 'نخلة ذهبية ٤٧': 'short', 'k7m q2x-ABC': 'short', 'short-code': 'short', 'abc-def-ghi': 'short',
+      '123456789012': 'weak', '١٢٣٤٥٦٧٨٩٠١٢': 'weak', 'aaaa-aaaa-aaaa': 'weak', 'ـــــــــــــــ': 'short', ['x'.repeat(61)]: 'short',
+      'family-2015-xyz': '',
+    };
+    for (const [code, want] of Object.entries(verdicts)) {
+      assert.equal(ctx.codeProblem(code), want, `browser: ${code}`);
+      assert.equal(server.codeProblem(code), want, `server: ${code}`);
+    }
     const examples = ['Golden-Palm-47', 'نخلة ذهبية ٤٧', 'نَخْلَةٌ-ذهبيّة 47', 'أسرة إبراهيم ۲۰۱۵', 'k7m q2x-ABC', ...Array.from({ length: 50 }, () => ctx.suggestCode())];
     for (const c of examples) assert.equal(ctx.normCode(c), normalize(c), c);
     assert.equal(ctx.normCode('نخلة ذهبية ٤٧'), ctx.normCode('نخله ذهبيه 47'));
@@ -116,6 +128,7 @@ function makeStorage(initial = {}, { offline = false } = {}) {
       assert.equal(ctx.normCode(c).length, 18);
       assert.ok(18 * Math.log2(31) >= 80);
       assert.ok(ctx.normCode(c).length >= ctx.STRONG);
+      assert.equal(ctx.codeProblem(c), '', `suggested codes are always accepted: ${c}`);
     }
   }
 

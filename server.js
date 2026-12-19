@@ -2,6 +2,7 @@
 // Serves the game and saves game history, profiles and question-review progress to ./data/*.json
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { attachCastRelay } = require('./tools/cast-relay');
 
@@ -37,6 +38,25 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 const reportSource = fs.readFileSync(path.join(ROOT, 'functions', 'api', 'report.js'), 'utf8');
 const reportModule = import(`data:text/javascript;base64,${Buffer.from(reportSource).toString('base64')}`);
 
+// Only this computer's own names: a web page elsewhere can't post here, and DNS rebinding finds no matching Host.
+// ALLOWED_HOSTS (comma-separated, "name" or "name:port") adds names such as a port-forwarded address.
+const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+function ownNames() {
+  const me = os.hostname().toLowerCase();
+  // Read per request: addresses change with DHCP, Wi-Fi and WSL2 or Docker networking.
+  const addresses = Object.values(os.networkInterfaces()).flat().map((i) => (i.family === 'IPv6' ? `[${i.address.toLowerCase()}]` : i.address));
+  return new Set(['localhost', '127.0.0.1', '[::1]', me, `${me}.local`, ...addresses, ...ALLOWED_HOSTS]);
+}
+const hostOf = (req) => String(req.headers.host || '').toLowerCase().replace(/\.(?=:|$)/, '');
+function trustedHost(req) {
+  const host = hostOf(req);
+  const [, name, port = '80'] = host.match(/^(.*?)(?::(\d+))?$/);
+  return ALLOWED_HOSTS.includes(host) || (Number(port) === PORT && ownNames().has(name));
+}
+// State changes must come from this site's own page (same Origin as Host) and carry JSON.
+const sameOrigin = (req) => String(req.headers.origin || '').toLowerCase() === `http://${String(req.headers.host || '').toLowerCase()}`;
+const isJson = (req) => /^application\/json\s*(;|$)/i.test(req.headers['content-type'] || '');
+
 function storePath(name) {
   return path.join(DATA_DIR, `${name}.json`);
 }
@@ -62,7 +82,10 @@ function readBody(req) {
     let body = '';
     req.on('data', (chunk) => {
       body += chunk;
-      if (body.length > 2_000_000) reject(new Error('Body too large'));
+      if (body.length > 2_000_000) {
+        reject(new Error('Body too large'));
+        req.destroy();
+      }
     });
     req.on('end', () => {
       try {
@@ -83,6 +106,10 @@ function sendJson(res, status, value) {
 async function handleApi(req, res, name) {
   // At home there's only one family, so the app skips the family-code step.
   if (name === 'config') return sendJson(res, 200, { multiFamily: false });
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    if (!sameOrigin(req)) return sendJson(res, 403, { error: 'origin' });
+    if ((req.method === 'POST' || req.method === 'PUT') && !isJson(req)) return sendJson(res, 415, { error: 'json' });
+  }
   if (name === 'report' && req.method === 'POST') {
     // Same checks as the hosted endpoint; reports land in data/reports.json for node tools/reports.js --local.
     const { parseReport } = await reportModule;
@@ -100,7 +127,7 @@ async function handleApi(req, res, name) {
     fs.renameSync(`${file}.tmp`, file);
     return sendJson(res, 200, { ok: true });
   }
-  if (!(name in STORES)) return sendJson(res, 404, { error: 'Unknown store' });
+  if (!Object.hasOwn(STORES, name)) return sendJson(res, 404, { error: 'Unknown store' });
 
   if (req.method === 'GET') return sendJson(res, 200, readStore(name));
 
@@ -165,7 +192,13 @@ function serveAudio(res, urlPath) {
 
 function serveStatic(req, res, urlPath) {
   if (urlPath.startsWith('/audio/')) return serveAudio(res, urlPath);
-  const rel = urlPath === '/' ? 'index.html' : urlPath === '/tv' ? 'tv.html' : decodeURIComponent(urlPath).replace(/^\/+/, '');
+  let rel;
+  try {
+    rel = urlPath === '/' ? 'index.html' : urlPath === '/tv' ? 'tv.html' : decodeURIComponent(urlPath).replace(/^\/+/, '');
+  } catch {
+    res.writeHead(400);
+    return res.end('Bad request');
+  }
   const file = path.normalize(path.join(ROOT, rel));
   // Never serve outside the project or the data folder directly.
   const top = path.relative(ROOT, file).split(path.sep)[0];
@@ -184,12 +217,16 @@ function serveStatic(req, res, urlPath) {
 }
 
 const server = http.createServer((req, res) => {
-  const { pathname } = new URL(req.url, `http://${req.headers.host}`);
+  if (!trustedHost(req)) {
+    res.writeHead(421);
+    return res.end('Misdirected request');
+  }
+  const { pathname } = new URL(req.url, 'http://localhost');
   const api = pathname.match(/^\/api\/([a-z]+)$/);
   if (api) return handleApi(req, res, api[1]);
   serveStatic(req, res, pathname);
 });
-attachCastRelay(server); // WebSocket upgrades on /api/cast pair a TV with a controller
+attachCastRelay(server, { allow: (req) => trustedHost(req) && sameOrigin(req) }); // WebSocket upgrades on /api/cast pair a TV with a controller
 
 // By default only listen on this computer — nothing is exposed to the network.
 server.listen(PORT, HOST, () => {

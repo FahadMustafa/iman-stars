@@ -1,4 +1,4 @@
-/* global S, VIEWS, Storage, Sound, FX, QUESTIONS, byId, QUICK_GAME, DEFAULT_SETTINGS, AVATARS, CHALLENGE_TIERS, migrateSettings, Cast */
+/* global S, VIEWS, Storage, Sound, FX, QUESTIONS, byId, QUICK_GAME, DEFAULT_SETTINGS, AVATARS, CHALLENGE_TIERS, migrateSettings, cleanPlayers, cleanHistory, Cast */
 // What every button does, keyboard shortcuts, and starting the app.
 
 const ACTIONS = {
@@ -384,7 +384,7 @@ const ACTIONS = {
   saveGuest: async () => {
     const games = Storage.guestData('history', []);
     const players = S.players.map(({ id, name, avatar, level, lang, colour }) => ({ id, name, avatar, level, lang, colour }));
-    const carry = { players, settings: S.settings, game: games.at(-1) };
+    const carry = { players, settings: S.settings, game: cleanHistory(games).at(-1) };
     if (!S.cfg.multiFamily) {
       if (!confirm(t('saveHomeConfirm'))) return;
       const data = await Storage.destination('');
@@ -513,8 +513,9 @@ async function importBackup(file) {
   }
   if (!data || data.app !== 'iman-stars' || !Array.isArray(data.history)) return FX.toast(`⚠️ ${t('importBad')}`);
   if (!confirm(t('importConfirm', { n: data.history.length }))) return;
-  if (data.profiles?.players?.length) {
-    S.players = data.profiles.players;
+  const players = cleanPlayers(data.profiles?.players);
+  if (players.length) {
+    S.players = players;
     S.settings = { ...DEFAULT_SETTINGS, ...migrateSettings(data.profiles.settings) };
     await Storage.save('profiles', { players: S.players, settings: S.settings });
   }
@@ -522,7 +523,7 @@ async function importBackup(file) {
   for (const key of ['verified', 'flags', 'retired', 'levels']) S.review[key] = { ...S.review[key], ...r[key] };
   applyLevelOverrides();
   await Storage.save('review', S.review);
-  const games = new Map([...S.history, ...data.history].map((g) => [g.id || g.date, g]));
+  const games = new Map([...S.history, ...cleanHistory(data.history)].map((g) => [g.id || g.date, g]));
   S.history = await Storage.setHistory([...games.values()].sort((a, b) => String(a.date).localeCompare(String(b.date))));
   FX.toast(`✓ ${t('importDone')}`);
   render();
@@ -856,14 +857,14 @@ async function createFamily() {
   const o = S.onboard;
   o.error = '';
   if (!o.name.trim()) o.error = 'name';
-  else if (normCode(o.code).length < MIN_CODE) o.error = 'short';
+  else o.error = codeProblem(o.code);
   if (o.error) return render();
   o.busy = true;
   render();
   const result = await Storage.createFamily(o.code.trim(), o.name.trim());
   o.busy = false;
   if (result !== 'ok') {
-    o.error = ['taken', 'short', 'slow'].includes(result) ? result : 'offline';
+    o.error = ['taken', 'short', 'weak', 'slow'].includes(result) ? result : 'offline';
     return render();
   }
   // A brand-new family: fresh players and settings in the language they chose, or the guests they played as.
@@ -875,7 +876,7 @@ async function createFamily() {
   S.review = normalizeReview({});
   applyLevelOverrides();
   await Storage.save('profiles', { players: S.players, settings: S.settings });
-  if (carry?.game) S.history = await Storage.addGame(carry.game);
+  if (carry?.game) S.history = cleanHistory(await Storage.addGame(carry.game));
   if (carry && !Storage.pendingCount && !Storage.temporary) Storage.clearGuest();
   o.onboarding = true;
   o.created = true;
@@ -942,7 +943,7 @@ async function finishCarry(carry, hadPlayers) {
     S.settings = carry.settings;
     await Storage.save('profiles', { players: S.players, settings: S.settings });
   }
-  if (carry.game) S.history = await Storage.addGame(carry.game);
+  if (carry.game) S.history = cleanHistory(await Storage.addGame(carry.game));
   if (!Storage.pendingCount && !Storage.temporary) Storage.clearGuest();
   S.onboard.onboarding = !hadPlayers;
   go(hadPlayers ? 'home' : 'players');
@@ -994,9 +995,10 @@ async function loadData(lang = S.settings.uiLang) {
 function applyData(profiles, history, review, lang) {
   const saved = profiles?.settings || {};
   S.settings = { ...DEFAULT_SETTINGS, uiLang: lang, ...migrateSettings(saved) };
-  const hadPlayers = !!profiles?.players?.length;
-  S.players = hadPlayers ? profiles.players : (Storage.guest ? guestPlayers : defaultPlayers)(S.settings.uiLang);
-  S.history = Array.isArray(history) ? history : [];
+  const players = cleanPlayers(profiles?.players);
+  const hadPlayers = players.length > 0;
+  S.players = hadPlayers ? players : (Storage.guest ? guestPlayers : defaultPlayers)(S.settings.uiLang);
+  S.history = cleanHistory(history);
   S.review = normalizeReview(review);
   applyLevelOverrides();
   Sound.setEnabled(S.settings.sound);

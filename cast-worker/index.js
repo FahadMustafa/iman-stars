@@ -1,11 +1,11 @@
-// Cast to Screen relay: one Durable Object per 4-character room code pairs a TV with one controller (host).
+// Cast to Screen relay: one Durable Object per 6-character room code pairs a TV with one controller (host).
 // Uses the WebSocket Hibernation API, so an idle room costs nothing. Storage holds only the two random
 // connection tokens that lock the room: never family codes, names or games.
 // Keep the protocol in step with tools/cast-relay.js (the local node server.js relay).
 import { DurableObject } from 'cloudflare:workers';
 
 // Room codes use CAST_CHARS from tools/cast-relay.js: no I, L, O, 0 or 1.
-const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{4}$/;
+const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
 const TOKEN_RE = /^[a-zA-Z0-9_-]{12,64}$/;
 const MAX_BYTES = 65536;
 const IDLE_MS = 2 * 60 * 60 * 1000;
@@ -61,7 +61,8 @@ export class CastRoom extends DurableObject {
     const room = await this.state();
     if (role === 'tv') {
       const tvs = this.live('tv', ws);
-      if (tvs.length && room.tvToken !== token) return this.drop(ws, 4009, 'room_in_use');
+      // A new TV may only claim a free room: while a phone holds the pairing, only the paired TV's token gets in.
+      if (room.tvToken !== token && (tvs.length || room.hostToken)) return this.drop(ws, 4009, 'room_in_use');
       for (const old of tvs) this.drop(old, 4010, 'replaced');
       if (room.tvToken !== token) {
         // A new TV claims a free code: forget the previous pairing.
@@ -121,6 +122,40 @@ export class CastRoom extends DurableObject {
   // Two hours with no traffic: close everything and forget the room.
   async alarm() {
     for (const ws of this.ctx.getWebSockets()) this.drop(ws, 1000, 'idle');
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+// Per-IP hourly counters for the Pages Functions (binding RATE_LIMIT). One object per bucket, so a take is
+// atomic, unlike a KV read-then-write. POST /take?max=&sec= answers { ok }; POST /refund hands one back.
+export class RateLimiter extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => { this.w = await ctx.storage.get('w'); });
+  }
+
+  // Decides before any await, so concurrent requests to one bucket can't interleave.
+  async fetch(request) {
+    const url = new URL(request.url);
+    const max = Number(url.searchParams.get('max'));
+    const sec = Number(url.searchParams.get('sec'));
+    if (!(max > 0) || !(sec > 0)) return new Response('bad_params', { status: 400 });
+    const now = Date.now();
+    const fresh = !this.w || now >= this.w.until;
+    if (fresh) this.w = { n: 0, until: now + sec * 1000 };
+    const refund = url.pathname === '/refund';
+    const ok = refund || this.w.n < max;
+    // Every change is stored: an idle object is evicted within seconds and reloads the stored count.
+    if (refund) this.w.n = Math.max(0, this.w.n - 1);
+    else if (ok) this.w.n++;
+    if (fresh) await this.ctx.storage.setAlarm(this.w.until);
+    if (ok) await this.ctx.storage.put('w', this.w);
+    return Response.json({ ok });
+  }
+
+  // The window is over: forget this address.
+  async alarm() {
+    this.w = null;
     await this.ctx.storage.deleteAll();
   }
 }

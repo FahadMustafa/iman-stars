@@ -11,7 +11,7 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
 
 (async () => {
   assert.equal(CAST_CHARS.length, 31);
-  assert.ok(isValidCode('AB23') && !isValidCode('AB10') && !isValidCode('ab23') && !isValidCode('ABCDE'));
+  assert.ok(isValidCode('AB23CD') && !isValidCode('AB10CD') && !isValidCode('ab23cd') && !isValidCode('AB2C') && !isValidCode('ABCDEFG'));
   assert.ok(isValidToken('abcDEF_123-xy') && !isValidToken('short') && !isValidToken('x'.repeat(65)) && !isValidToken('bad token!!!'));
 
   const server = http.createServer((req, res) => { res.writeHead(404); res.end(); });
@@ -43,19 +43,19 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
   const quiet = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
   // TV creates a room.
-  const tv = connect('tv', 'AB23', T.tv);
-  assert.deepEqual(await tv.next(), { type: 'welcome', role: 'tv', code: 'AB23', paired: false });
+  const tv = connect('tv', 'AB23CD', T.tv);
+  assert.deepEqual(await tv.next(), { type: 'welcome', role: 'tv', code: 'AB23CD', paired: false });
 
   // Bad params, a taken code, and a host for a room with no TV are all turned away with a reason.
-  assert.equal((await connect('tv', 'AB10', T.tv).closed).code, 4000, 'bad code');
-  assert.equal((await connect('boss', 'AB23', T.tv).closed).code, 4000, 'bad role');
-  assert.equal((await connect('host', 'AB23', 'short').closed).code, 4000, 'bad token');
-  assert.deepEqual(await connect('tv', 'AB23', T.tv2).closed, { code: 4009, reason: 'room_in_use' });
-  assert.deepEqual(await connect('host', 'ZZZZ', T.host).closed, { code: 4004, reason: 'no_tv' });
+  assert.equal((await connect('tv', 'AB10CD', T.tv).closed).code, 4000, 'bad code');
+  assert.equal((await connect('boss', 'AB23CD', T.tv).closed).code, 4000, 'bad role');
+  assert.equal((await connect('host', 'AB23CD', 'short').closed).code, 4000, 'bad token');
+  assert.deepEqual(await connect('tv', 'AB23CD', T.tv2).closed, { code: 4009, reason: 'room_in_use' });
+  assert.deepEqual(await connect('host', 'ZZZZZZ', T.host).closed, { code: 4004, reason: 'no_tv' });
 
   // A host pairs (lowercase code is fine) and messages flow both ways, including Arabic over 126 bytes.
-  let host = connect('host', 'ab23', T.host);
-  assert.deepEqual(await host.next(), { type: 'welcome', role: 'host', code: 'AB23', paired: true });
+  let host = connect('host', 'ab23cd', T.host);
+  assert.deepEqual(await host.next(), { type: 'welcome', role: 'host', code: 'AB23CD', paired: true });
   assert.deepEqual(await tv.next(), { type: 'peer', role: 'host', connected: true });
   const arabic = { type: 'state', q: 'ما هي أول سورة نزلت على النبي صلى الله عليه وسلم في غار حراء؟ '.repeat(3) };
   assert.ok(Buffer.byteLength(JSON.stringify(arabic)) > 126);
@@ -68,7 +68,7 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
   assert.equal((await tv.next()).pad.length, 30000, 'large message within the limit');
 
   // Hijack blocked: a second phone with another token can't take the room.
-  assert.deepEqual(await connect('host', 'AB23', T.host2).closed, { code: 4003, reason: 'room_locked' });
+  assert.deepEqual(await connect('host', 'AB23CD', T.host2).closed, { code: 4003, reason: 'room_locked' });
 
   // Ping is answered and not forwarded.
   host.json({ type: 'ping' });
@@ -79,8 +79,8 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
   // The host drops (phone slept) and comes back with the same token: the lock held, relaying resumes.
   host.close();
   assert.deepEqual(await tv.next(), { type: 'peer', role: 'host', connected: false });
-  assert.deepEqual(await connect('host', 'AB23', T.host2).closed, { code: 4003, reason: 'room_locked' }, 'lock kept while host is away');
-  host = connect('host', 'AB23', T.host);
+  assert.deepEqual(await connect('host', 'AB23CD', T.host2).closed, { code: 4003, reason: 'room_locked' }, 'lock kept while host is away');
+  host = connect('host', 'AB23CD', T.host);
   assert.equal((await host.next()).type, 'welcome');
   assert.deepEqual(await tv.next(), { type: 'peer', role: 'host', connected: true });
   host.json({ type: 'again' });
@@ -88,7 +88,7 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
 
   // Same host token on a second socket replaces the first cleanly.
   const host1 = host;
-  host = connect('host', 'AB23', T.host);
+  host = connect('host', 'AB23CD', T.host);
   assert.deepEqual(await host1.closed, { code: 4010, reason: 'replaced' });
   assert.equal((await host.next()).type, 'welcome');
   assert.deepEqual(await tv.next(), { type: 'peer', role: 'host', connected: true });
@@ -103,28 +103,39 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
   tv.inbox.length = 0;
 
   // Host unpairs: the TV hears it, the host is closed with 1000, and a different phone can now pair.
-  host = connect('host', 'AB23', T.host);
+  host = connect('host', 'AB23CD', T.host);
   assert.equal((await host.next()).type, 'welcome');
   assert.equal((await tv.next()).type, 'peer');
   host.json({ type: 'unpair' });
   assert.deepEqual(await tv.next(), { type: 'unpaired', by: 'host' });
   assert.equal((await host.closed).code, 1000);
-  const host3 = connect('host', 'AB23', T.host3);
-  assert.deepEqual(await host3.next(), { type: 'welcome', role: 'host', code: 'AB23', paired: true });
+  const host3 = connect('host', 'AB23CD', T.host3);
+  assert.deepEqual(await host3.next(), { type: 'welcome', role: 'host', code: 'AB23CD', paired: true });
   assert.deepEqual(await tv.next(), { type: 'peer', role: 'host', connected: true });
 
   // TV reconnects with its own token: old TV socket replaced, pairing kept.
-  const tvB = connect('tv', 'AB23', T.tv);
+  const tvB = connect('tv', 'AB23CD', T.tv);
   assert.deepEqual(await tv.closed, { code: 4010, reason: 'replaced' });
-  assert.deepEqual(await tvB.next(), { type: 'welcome', role: 'tv', code: 'AB23', paired: true });
+  assert.deepEqual(await tvB.next(), { type: 'welcome', role: 'tv', code: 'AB23CD', paired: true });
   assert.deepEqual(await host3.next(), { type: 'peer', role: 'tv', connected: true });
 
-  // TV leaves, then a different TV claims the free code: the room resets and the old host is told no_tv.
+  // TV leaves while a phone holds the pairing: another TV can't take the room over, even with the code.
   tvB.close();
   assert.deepEqual(await host3.next(), { type: 'peer', role: 'tv', connected: false });
-  const tvC = connect('tv', 'AB23', T.tv2);
-  assert.deepEqual(await host3.closed, { code: 4004, reason: 'no_tv' });
-  assert.deepEqual(await tvC.next(), { type: 'welcome', role: 'tv', code: 'AB23', paired: false });
+  assert.deepEqual(await connect('tv', 'AB23CD', T.tv2).closed, { code: 4009, reason: 'room_in_use' });
+  await quiet();
+  assert.equal(host3.readyState, WebSocket.OPEN, 'the paired phone is untouched');
+  // The paired TV comes back; once the phone unpairs, the room is free and a new TV may claim it.
+  const tvD = connect('tv', 'AB23CD', T.tv);
+  assert.deepEqual(await tvD.next(), { type: 'welcome', role: 'tv', code: 'AB23CD', paired: true });
+  assert.deepEqual(await host3.next(), { type: 'peer', role: 'tv', connected: true });
+  host3.json({ type: 'unpair' });
+  assert.equal((await host3.closed).code, 1000);
+  assert.deepEqual(await tvD.next(), { type: 'unpaired', by: 'host' });
+  tvD.close();
+  await quiet();
+  const tvC = connect('tv', 'AB23CD', T.tv2);
+  assert.deepEqual(await tvC.next(), { type: 'welcome', role: 'tv', code: 'AB23CD', paired: false });
   tvC.close();
 
   // Raw socket: byte-by-byte TCP chunks, two frames in one chunk, fragmented messages and control frames.
@@ -133,7 +144,7 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
   let rawBuf = Buffer.alloc(0);
   raw.on('data', (d) => { rawBuf = Buffer.concat([rawBuf, d]); });
   const key = crypto.randomBytes(16).toString('base64');
-  raw.write(`GET /api/cast?role=tv&code=RAW2&token=${T.tv} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+  raw.write(`GET /api/cast?role=tv&code=RAW234&token=${T.tv} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
   const masked = (opcode, text, fin = true) => {
     const p = Buffer.from(text);
     const m = crypto.randomBytes(4);
@@ -175,22 +186,30 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
   // Hosted side: Pages Function validates before it touches the Durable Object.
   const fnSource = fs.readFileSync('functions/api/cast.js', 'utf8');
   const { onRequestGet } = await import('data:text/javascript;base64,' + Buffer.from(fnSource).toString('base64'));
-  const kv = new Map();
-  const STORE = { get: async (k) => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v) };
+  const used = new Map();
+  const RATE_LIMIT = { idFromName: (n) => n, get: (id) => ({ fetch: async (url) => {
+    const n = (used.get(id) || 0) + 1;
+    const ok = n <= Number(new URL(url).searchParams.get('max'));
+    if (ok) used.set(id, n);
+    return Response.json({ ok });
+  } }) };
   let forwarded = 0;
-  const CAST_ROOM = { idFromName: (n) => n, get: (id) => ({ fetch: async (req) => { forwarded++; assert.equal(id, 'AB23'); assert.equal(new URL(req.url).searchParams.get('code'), 'AB23'); return new Response('ok'); } }) };
-  const get = (qs, env = { STORE, CAST_ROOM }, upgrade = 'websocket') => onRequestGet({ env, request: new Request(`https://x.test/api/cast?${qs}`, { headers: upgrade ? { Upgrade: upgrade, 'CF-Connecting-IP': '9.9.9.9' } : {} }) });
-  const good = `role=host&code=ab23&token=${T.host}`;
+  const CAST_ROOM = { idFromName: (n) => n, get: (id) => ({ fetch: async (req) => { forwarded++; assert.equal(id, 'AB23CD'); assert.equal(new URL(req.url).searchParams.get('code'), 'AB23CD'); return new Response('ok'); } }) };
+  const get = (qs, env = { RATE_LIMIT, CAST_ROOM }, upgrade = 'websocket', origin = 'https://iman-stars.com') => onRequestGet({ env, request: new Request(`https://x.test/api/cast?${qs}`,
+    { headers: upgrade ? { Upgrade: upgrade, 'CF-Connecting-IP': '9.9.9.9', ...(origin ? { Origin: origin } : {}) } : {} }) });
+  const good = `role=host&code=ab23cd&token=${T.host}`;
   assert.equal((await get(good, undefined, null)).status, 426);
-  assert.equal((await get(`role=x&code=AB23&token=${T.host}`)).status, 400);
-  assert.equal((await get(`role=tv&code=AB2O&token=${T.host}`)).status, 400);
-  assert.equal((await get('role=tv&code=AB23&token=nope')).status, 400);
-  assert.equal((await get(good, { STORE })).status, 503);
-  assert.deepEqual(await (await get(good, { STORE })).json(), { error: 'cast_unavailable' });
+  assert.equal((await get(`role=x&code=AB23CD&token=${T.host}`)).status, 400);
+  assert.equal((await get(`role=tv&code=AB2OCD&token=${T.host}`)).status, 400);
+  assert.equal((await get('role=tv&code=AB23CD&token=nope')).status, 400);
+  assert.equal((await get(good, undefined, 'websocket', null)).status, 403, 'upgrade needs a same-site Origin');
+  assert.equal((await get(good, undefined, 'websocket', 'https://evil.example')).status, 403);
+  assert.equal((await get(good, { RATE_LIMIT })).status, 503);
+  assert.deepEqual(await (await get(good, { RATE_LIMIT })).json(), { error: 'cast_unavailable' });
   for (let i = 0; i < 120; i++) assert.equal((await get(good)).status, 200);
   assert.equal((await get(good)).status, 429, '120 upgrades an hour per IP');
   assert.equal(forwarded, 120);
-  assert.equal((await get(good, { CAST_ROOM })).status, 200, 'works without KV');
+  assert.equal((await get(good, { CAST_ROOM })).status, 429, 'no limiter: refused, never waved through');
 
   // Durable Object: imports cloudflare:workers, so check its shape and protocol strings statically.
   const doSource = fs.readFileSync('cast-worker/index.js', 'utf8');
@@ -199,9 +218,16 @@ const T = { tv: 'tv-token-aaaaaaaa', tv2: 'tv-token-bbbbbbbb', host: 'host-token
     "4009, 'room_in_use'", "4010, 'replaced'", "4004, 'no_tv'", "4003, 'room_locked'", "4013, 'too_large'", "4000, 'bad_params'"]) {
     assert.ok(doSource.includes(needle), `cast-worker/index.js has ${needle}`);
   }
-  assert.ok(doSource.includes(`[${CAST_CHARS}]{4}`) && fnSource.includes(`[${CAST_CHARS}]{4}`), 'same code alphabet everywhere');
+  assert.ok(doSource.includes(`[${CAST_CHARS}]{6}`) && fnSource.includes(`[${CAST_CHARS}]{6}`), 'same code alphabet and length everywhere');
+  assert.ok(doSource.includes("if (room.tvToken !== token && (tvs.length || room.hostToken)) return this.drop(ws, 4009, 'room_in_use');"),
+    'hosted rooms refuse a new TV while a phone holds the pairing');
+  const tvSrc = fs.readFileSync('js/tv.js', 'utf8');
+  const castSrc = fs.readFileSync('js/cast.js', 'utf8');
+  assert.ok(tvSrc.includes(`'${CAST_CHARS}'`) && tvSrc.includes('const CODE_LEN = 6;'), 'TV makes 6-character codes');
+  assert.ok(castSrc.includes(`'${CAST_CHARS}'`) && castSrc.includes('s.length === 6 &&'), 'phone accepts 6-character codes');
   const toml = fs.readFileSync('cast-worker/wrangler.toml', 'utf8');
   assert.match(toml, /new_sqlite_classes = \["CastRoom"\]/);
+  assert.match(toml, /class_name = "RateLimiter"/);
   assert.match(toml, /class_name = "CastRoom"/);
 
   console.log('cast relay: all checks passed');

@@ -47,6 +47,10 @@ for (const level of [1,2,3]) {
     const dist = file => fs.readFileSync(out('dist/'+file),'utf8');
     assert.ok(!dist('js/approvals.js').includes('private-fixture-only'));
     assert.ok(!fs.existsSync(out('dist/tools')));
+    const csp = dist('_headers').match(/^\/\*\n(?: {2}.*\n)*? {2}Content-Security-Policy: (.*)$/m)?.[1] || '';
+    for (const rule of ["script-src 'self'", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'none'"]) assert.ok(csp.split('; ').includes(rule), rule);
+    assert.doesNotMatch(csp, /script-src[^;]*unsafe/, 'no inline or eval scripts');
+    for (const page of ['index.html', 'tv.html']) assert.doesNotMatch(dist(page), /<script(?![^>]*\b(src=|type="application\/ld\+json"))|\son[a-z]+=/i, `${page} has no inline script or handler`);
     const ctx = vm.createContext({crypto:globalThis.crypto, TextEncoder, document:{getElementById:()=>null},window:{}});
     const run = src => vm.runInContext(src,ctx);
     for (const file of ['questions','approvals','publisher','i18n','game']) run(dist('js/'+file+'.js'));

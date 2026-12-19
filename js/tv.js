@@ -14,6 +14,7 @@ QUESTIONS.forEach((q) => { byId[q.id] = q; });
 
 const TV = (function () {
   const CAST_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const CODE_LEN = 6; // keep in step with CODE_RE in tools/cast-relay.js
   const SHAPES = ['◆', '●', '▲', '■'];
   const POINTS = { steal: 5, buzz: 10, who: [15, 10, 5] };
   const LOBBY = { home: 1, modes: 1, players: 1, settings: 1, leaderboard: 1, review: 1, constellation: 1, profile: 1,
@@ -41,9 +42,11 @@ const TV = (function () {
   // ---------- small helpers ----------
   const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   const or = (v, d) => (v == null ? d : v);
+  const num = (v) => (isFinite(Number(v)) ? Number(v) : 0); // numbers from the phone's snapshot, never markup
   function tr(lang, key, vars) {
     const table = I18N[lang] || I18N.ar;
-    let s = has(table, key) ? table[key] : has(I18N.ar, key) ? I18N.ar[key] : key;
+    // Keys built from the cast socket may be anything: an unknown one is shown as text, never markup.
+    let s = has(table, key) ? table[key] : has(I18N.ar, key) ? I18N.ar[key] : esc(key);
     if (vars) Object.keys(vars).forEach((k) => { s = s.split('{' + k + '}').join(vars[k]); });
     return s;
   }
@@ -65,11 +68,11 @@ const TV = (function () {
     return s;
   }
   function randomCode() {
-    const bytes = new Uint8Array(4);
+    const bytes = new Uint8Array(CODE_LEN);
     if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
-    else for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
+    else for (let i = 0; i < CODE_LEN; i++) bytes[i] = Math.floor(Math.random() * 256);
     let s = '';
-    for (let i = 0; i < 4; i++) s += CAST_CHARS[bytes[i] % CAST_CHARS.length];
+    for (let i = 0; i < CODE_LEN; i++) s += CAST_CHARS[bytes[i] % CAST_CHARS.length];
     return s;
   }
   function store(key, value) {
@@ -97,7 +100,7 @@ const TV = (function () {
   function initCode() {
     const code = load('imanstars_tv_code');
     const token = load('imanstars_tv_token');
-    const valid = code && code.length === 4 && code.split('').every((c) => CAST_CHARS.indexOf(c) >= 0) && token && /^[0-9a-z]{24}$/i.test(token);
+    const valid = code && code.length === CODE_LEN && code.split('').every((c) => CAST_CHARS.indexOf(c) >= 0) && token && /^[0-9a-z]{24}$/i.test(token);
     if (valid) { st.code = code; st.token = token; } else newCode();
   }
 
@@ -108,6 +111,9 @@ const TV = (function () {
       const i = PLAYER_COLOURS.indexOf(out.colour.toUpperCase());
       if (i >= 0) out.colour = i; else delete out.colour;
     }
+    if (!(out.colour >= 0 && out.colour % 1 === 0)) delete out.colour;
+    out.level = [1, 2, 3].indexOf(out.level) >= 0 ? out.level : 1;
+    out.lang = out.lang === 'en' ? 'en' : 'ar';
     return out;
   }
   const players = () => (st.state && st.state.players) || [];
@@ -116,7 +122,7 @@ const TV = (function () {
     for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
   }
-  const colourOf = (p) => (p ? (PLAYER_COLOURS[p.colour] || PLAYER_COLOURS[Math.max(0, AVATARS.indexOf(p.avatar)) % 6]) : '#fff');
+  const colourOf = (p) => (p ? ((p.colour >= 0 && p.colour % 1 === 0 && PLAYER_COLOURS[p.colour]) || PLAYER_COLOURS[Math.max(0, AVATARS.indexOf(p.avatar)) % 6]) : '#fff');
   const face = (p) => (p ? portrait(p) : '');
   const name = (p) => (p ? `<bdi>${esc(p.name)}</bdi>` : '');
 
@@ -372,16 +378,16 @@ const TV = (function () {
       <div class="tv-chip ${p.id === activeId ? 'active' : ''}" style="--player:${colourOf(p)}">
         <span class="tv-chip-face">${face(p)}</span>
         <span class="tv-chip-name">${name(p)}</span>
-        <b class="tv-chip-score" data-score="${esc(p.id)}">${or(g.scores[p.id], 0)}</b>
-        ${streak[p.id] >= 2 ? `<span class="tv-streak">🔥${streak[p.id]}</span>` : ''}
+        <b class="tv-chip-score" data-score="${esc(p.id)}">${num(g.scores[p.id])}</b>
+        ${num(streak[p.id]) >= 2 ? `<span class="tv-streak">🔥${num(streak[p.id])}</span>` : ''}
       </div>`).join('')}</div>`;
   }
   function roundLabel() {
     const g = st.state.game;
     if (!g) return '';
-    if (g.mode === 'car') return `${icon('car')} ${t('carMode')}${g.car ? ` · ${or(g.car.n, '')}` : ''}`;
+    if (g.mode === 'car') return `${icon('car')} ${t('carMode')}${g.car ? ` · ${num(g.car.n)}` : ''}`;
     if (!g.round) return '';
-    return `${roundIcon(g.round.type)} ${t('roundN', { n: (g.r | 0) + 1, total: or(g.totalRounds, 1) })} · ${t(`type_${g.round.type}`)}`;
+    return `${roundIcon(g.round.type)} ${t('roundN', { n: (g.r | 0) + 1, total: num(or(g.totalRounds, 1)) })} · ${t(`type_${g.round.type}`)}`;
   }
   function timerBar() {
     const tm = st.state.timer;
@@ -471,7 +477,7 @@ const TV = (function () {
       <div class="tv-card center tv-intro">
         <div class="tv-rays"></div>
         <div class="tv-big-icon">${roundIcon(round.type)}</div>
-        <p class="tv-kicker">${isFinal ? t('finalRound') : t('roundN', { n: (g.r | 0) + 1, total: or(g.totalRounds, 1) })}</p>
+        <p class="tv-kicker">${isFinal ? t('finalRound') : t('roundN', { n: (g.r | 0) + 1, total: num(or(g.totalRounds, 1)) })}</p>
         <h1>${t(`type_${round.type}`)}</h1>
         <p class="tv-rules">${t(g.pace === 'relaxed' && round.type === 'lightning' ? 'rules_tf_lightning' : `rules_${round.type}`)}</p>
         ${g.pace ? `<p class="tv-hint">⏱️ ${t(`pace_${g.pace}`)}</p>` : ''}
@@ -488,7 +494,7 @@ const TV = (function () {
     return frame(`
       <div class="tv-card center tv-spotlight ${turn.golden ? 'golden' : ''} ${challenge ? 'challenge' : ''}" style="--player:${colourOf(p)}">
         <div class="tv-rays"></div>
-        <p class="tv-kicker">${tx('nextUp')}${g.round && g.round.totalTurns ? ` · ${t('questionN', { n: (g.t | 0) + 1, total: g.round.totalTurns })}` : ''}</p>
+        <p class="tv-kicker">${tx('nextUp')}${g.round && g.round.totalTurns ? ` · ${t('questionN', { n: (g.t | 0) + 1, total: num(g.round.totalTurns) })}` : ''}</p>
         <div class="tv-spot-face">${face(p)}</div>
         <h1>${t('yourTurn', { name: name(p) })}</h1>
         <p class="tv-level">${p ? `${starsOf(p.level)} ${t(`level${p.level}`)}` : ''}</p>
@@ -518,7 +524,7 @@ const TV = (function () {
           ${cols.map((c) => {
             const tile = (c.tiles || [])[r] || {};
             if (!tile.qid || tile.used) return `<div class="tv-tile done">${tile.used ? '✓' : ''}</div>`;
-            return `<div class="tv-tile lvl-${tile.level}">${pts(tile.level)}</div>`;
+            return `<div class="tv-tile lvl-${num(tile.level)}">${num(pts(tile.level))}</div>`;
           }).join('')}`).join('')}
       </div>`, { active: p && p.id, cls: 'board' });
   }
@@ -622,7 +628,7 @@ const TV = (function () {
       mood = 'good';
       banner = `<div class="tv-big-emoji pop">${turn.golden ? '💛' : '🌟'}</div>
         <h1>${t('correct', { name: name(p) })}</h1>
-        <p class="tv-points pop">+${or(earned.points, 0)}${earned.bonus ? ` <span class="tv-bonus">+${earned.bonus} 🔥 ${t('streakBonus')}</span>` : ''}</p>
+        <p class="tv-points pop">+${num(earned.points)}${earned.bonus ? ` <span class="tv-bonus">+${num(earned.bonus)} 🔥 ${t('streakBonus')}</span>` : ''}</p>
         ${turn.golden ? `<p class="tv-golden">✨ ${t('goldenWin')} ✨</p>` : ''}`;
     } else if (stealer) {
       mood = steal.correct ? 'good' : 'soft';
@@ -631,7 +637,7 @@ const TV = (function () {
         : `<div class="tv-big-emoji">🤲</div><h1>${t('stealFail')}</h1>`;
     } else if (earned.partial) {
       mood = 'partial';
-      banner = `<div class="tv-big-emoji pop">👍</div><h1>${t('almost')}</h1><p class="tv-points">+${or(earned.points, 0)}</p>`;
+      banner = `<div class="tv-big-emoji pop">👍</div><h1>${t('almost')}</h1><p class="tv-points">+${num(earned.points)}</p>`;
     } else {
       mood = 'soft';
       banner = `<div class="tv-big-emoji">${res.timeout ? '⏰' : '🤲'}</div><h1>${res.timeout ? t('timeUp') : t('niceTry')}</h1>`;
@@ -661,9 +667,9 @@ const TV = (function () {
     const l = p && p.lang === 'en' ? 'en' : 'ar';
     return frame(`
       ${timerBar()}
-      <div class="tv-card tv-qcard tv-bolt ${turn.flash ? `flash-${turn.flash}` : ''}" dir="${dirOf(l)}" lang="${l}">
+      <div class="tv-card tv-qcard tv-bolt ${turn.flash === 'good' || turn.flash === 'bad' ? `flash-${turn.flash}` : ''}" dir="${dirOf(l)}" lang="${l}">
         <div class="tv-qhead">
-          <span class="tv-tag">${face(p)} ${name(p)} · #${((turn.log || []).length) + 1}</span>
+          <span class="tv-tag">${face(p)} ${name(p)} · #${(Array.isArray(turn.log) ? turn.log.length : 0) + 1}</span>
           <span class="tv-tag">${tr(l, `cat_${q.cat}`)}</span>
         </div>
         <h2 class="tv-q big">${esc(q.q[l])}</h2>
@@ -672,7 +678,7 @@ const TV = (function () {
         <div class="tv-option opt-0"><span class="tv-shape">✓</span><span>${tr(l, 'true')}</span></div>
         <div class="tv-option opt-1"><span class="tv-shape">✗</span><span>${tr(l, 'false')}</span></div>
       </div>
-      <div class="tv-bolt-stats"><span class="good">✓ ${turn.right | 0}</span><span class="bad">✗ ${turn.wrong | 0}</span>${turn.run >= 2 ? `<span class="hot">🔥 ${turn.run}</span>` : ''}</div>`,
+      <div class="tv-bolt-stats"><span class="good">✓ ${turn.right | 0}</span><span class="bad">✗ ${turn.wrong | 0}</span>${num(turn.run) >= 2 ? `<span class="hot">🔥 ${num(turn.run)}</span>` : ''}</div>`,
     { active: p && p.id, cls: 'lightning' });
   }
 
@@ -681,7 +687,7 @@ const TV = (function () {
     const turn = g.turn || {};
     const p = playerById(turn.pid);
     const l = p && p.lang === 'en' ? 'en' : 'ar';
-    const log = turn.log || [];
+    const log = Array.isArray(turn.log) ? turn.log : [];
     return frame(`
       <div class="tv-card center">
         <div class="tv-big-emoji pop">⚡</div>
@@ -715,7 +721,7 @@ const TV = (function () {
       ${state === 'reveal' ? '<div class="tv-timer-space"></div>' : timerBar()}
       <div class="tv-card tv-qcard tv-buzz-card" dir="${dirOf(l)}" lang="${l}">
         <div class="tv-qhead">
-          <span class="tv-tag">🛎️ ${t('questionN', { n: (g.t | 0) + 1, total: or(g.round && g.round.totalTurns, 1) })}</span>
+          <span class="tv-tag">🛎️ ${t('questionN', { n: (g.t | 0) + 1, total: num(or(g.round && g.round.totalTurns, 1)) })}</span>
           <span class="tv-tag">${starsOf(q.level)}</span>
           <span class="tv-tag">${tr(l, `cat_${q.cat}`)}</span>
         </div>
@@ -737,7 +743,7 @@ const TV = (function () {
   }
 
   function rankedRows(list) {
-    return (list || []).map((r) => Object.assign(normPlayer(r), { score: r.score | 0 }));
+    return list.filter((r) => r && typeof r === 'object').map((r) => Object.assign(normPlayer(r), { score: r.score | 0 }));
   }
   function standings(rows, cls) {
     const top = Math.max.apply(null, [1].concat(rows.map((r) => r.score)));
@@ -756,7 +762,7 @@ const TV = (function () {
 
   function roundEndView() {
     const g = st.state.game;
-    const rows = g.roundEnd && g.roundEnd.ranked ? rankedRows(g.roundEnd.ranked) : fallbackRanked();
+    const rows = g.roundEnd && Array.isArray(g.roundEnd.ranked) ? rankedRows(g.roundEnd.ranked) : fallbackRanked();
     return frame(`
       <div class="tv-card center tv-round-end">
         <div class="tv-big-emoji">📊</div>
@@ -786,7 +792,8 @@ const TV = (function () {
   function finalView() {
     const g = st.state.game;
     const fin = g.final || {};
-    const rows = fin.ranked ? rankedRows(fin.ranked).map((r, i) => Object.assign(r, { rank: fin.ranked[i].rank || i + 1 })) : fallbackRanked().map((r, i) => Object.assign(r, { rank: i + 1 }));
+    const ranked = Array.isArray(fin.ranked) ? fin.ranked.filter((r) => r && typeof r === 'object') : null;
+    const rows = ranked ? rankedRows(ranked).map((r, i) => Object.assign(r, { rank: num(ranked[i].rank) || i + 1 })) : fallbackRanked().map((r, i) => Object.assign(r, { rank: i + 1 }));
     const podium = [rows[1], rows[0], rows[2]].filter(Boolean);
     const medal = ['🥇', '🥈', '🥉'];
     const winners = rows.filter((r) => r.rank === 1);

@@ -57,8 +57,9 @@ const GLYPHS = {
   flag: 'M5 22V4Q8 2 12 4T20 4V15Q16 17 12 15T5 15',
   clock: 'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L15 14',
 };
-function icon(key) {
-  return `<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph glyph-${key}" fill="${key === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${GLYPHS[key] || GLYPHS.star}"/></svg>`;
+function icon(name) {
+  const key = Object.prototype.hasOwnProperty.call(GLYPHS, name) ? name : 'star'; // names can arrive from the cast socket
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph glyph-${key}" fill="${key === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${GLYPHS[key]}"/></svg>`;
 }
 const roundIcon = (type) => icon(type === 'challenge' ? 'star' : type);
 const PLAYER_COLOURS = ['#55D8C3', '#FFAA83', '#C8ACFF', '#8ECEFF', '#FFA6C9', '#BFDF77'];
@@ -76,7 +77,7 @@ function assignColours(players) {
   }
 }
 function playerColour(p) {
-  return PLAYER_COLOURS[p.colour] || PLAYER_COLOURS[Math.max(0, AVATARS.indexOf(p.avatar)) % 6];
+  return (Number.isInteger(p.colour) && PLAYER_COLOURS[p.colour]) || PLAYER_COLOURS[Math.max(0, AVATARS.indexOf(p.avatar)) % 6];
 }
 
 // Keep the original avatar keys so old histories, offline games and backups still match.

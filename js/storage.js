@@ -15,6 +15,18 @@ const Storage = (() => {
   })();
   const KEY = (name) => (guest && !SHARED.includes(name) ? `imanstars.guest.${name}` : `imanstars.${name}`);
   const DATA = ['history', 'profiles', 'review', 'pending', 'pendingGames', 'game']; // 'game' = paused-game snapshot (resume.js)
+  // Newest games kept, and the server's body cap in bytes. Keep MAX_GAMES, MAX_BODY and newest() in step with functions/api/[name].js.
+  const MAX_GAMES = 500;
+  const MAX_BODY = 5_000_000;
+  function newest(history) {
+    const kept = history.slice(-MAX_GAMES);
+    const enc = new TextEncoder();
+    const sizes = kept.map((g) => enc.encode(JSON.stringify(g) ?? 'null').length + 1); // +1: the comma or closing bracket
+    let total = sizes.reduce((a, b) => a + b, 1);
+    let drop = 0;
+    while (kept.length - drop > 1 && total > MAX_BODY) total -= sizes[drop++];
+    return kept.slice(drop);
+  }
   // When browser storage is unavailable, keep this tab playable until it closes.
   const volatile = new Map();
   function drop(names) {
@@ -226,7 +238,7 @@ const Storage = (() => {
       }
     },
 
-    // Returns 'ok', or why it failed: 'taken', 'short', 'slow', 'offline'.
+    // Returns 'ok', or why it failed: 'taken', 'short', 'weak', 'slow', 'offline'.
     async createFamily(code, name) {
       try {
         await request('POST', 'family', { code, name });
@@ -332,7 +344,7 @@ const Storage = (() => {
       const record = { id: Date.now().toString(36), date: new Date().toISOString(), ...game };
       const old = local('history', []);
       if (old.some((g) => g.id === record.id)) return old;
-      const history = [...old, record];
+      const history = newest([...old, record]);
       saveLocal('history', history);
       try {
         if (pending().history) throw new Error('history must be re-sent first');
@@ -345,7 +357,8 @@ const Storage = (() => {
     },
 
     // Replace the whole list (used by "clear history" and "restore backup").
-    async setHistory(list) {
+    async setHistory(all) {
+      const list = newest(all);
       const epoch = session;
       saveLocal('history', list);
       saveLocal('pendingGames', []);

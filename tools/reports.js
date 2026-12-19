@@ -32,6 +32,9 @@ function loadReports() {
   return JSON.parse(res.stdout.slice(res.stdout.indexOf('['))).map((k) => ({ at: k.name.split(':').slice(1, -1).join(':'), ...k.metadata }));
 }
 
+// Notes are typed by anyone: drop escape sequences and control characters so they can't drive the terminal.
+const printable = (text) => String(text).replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)?|[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, '');
+
 // Pure grouping, exported for tools/test-reports.js.
 function summarize(reports, byId) {
   const groups = {};
@@ -41,7 +44,7 @@ function summarize(reports, byId) {
     else if (r.revision !== revisionOf(byId[r.id])) { g.stale++; continue; }
     g.count++;
     for (const reason of r.reasons) g.reasons[reason] = (g.reasons[reason] || 0) + 1;
-    if (r.note) g.notes.push(`[${r.language}] ${r.note}`);
+    if (r.note) g.notes.push(`[${printable(r.language)}] ${printable(r.note)}`);
     if (r.at > g.latest) g.latest = r.at;
   }
   return Object.values(groups).sort((a, b) => b.count - a.count || b.latest.localeCompare(a.latest));
@@ -53,11 +56,11 @@ if (require.main === module) {
   if (!groups.length) console.log('No reports yet.');
   for (const g of groups) {
     const q = byId[g.id];
-    const reasons = Object.entries(g.reasons).map(([r, n]) => `${r} ×${n}`).join(', ');
-    console.log(`\n${g.id}${g.unknown ? ' (unknown id)' : ''}: ${g.count} open${g.stale ? `, ${g.stale} stale` : ''}${reasons ? ` — ${reasons}` : ''}`);
+    const reasons = printable(Object.entries(g.reasons).map(([r, n]) => `${r} ×${n}`).join(', '));
+    console.log(`\n${printable(g.id)}${g.unknown ? ' (unknown id)' : ''}: ${g.count} open${g.stale ? `, ${g.stale} stale` : ''}${reasons ? ` — ${reasons}` : ''}`);
     if (q) console.log(`  ${q.q.ar}\n  ${q.q.en}`);
     for (const n of g.notes) console.log(`  • ${n}`);
   }
 }
 
-module.exports = { summarize };
+module.exports = { summarize, printable };

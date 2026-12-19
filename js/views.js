@@ -1,7 +1,7 @@
 /* global S, t, tr, esc, pick, dirOf, stars, playerById, curRound, curTurn, byId, QUESTIONS, Storage, Badges,
    POINTS, ROUND_ORDER, OPTION_SHAPES, MAX_PLAYERS, FLAG_REASONS, FLAG_ICONS, CHALLENGE_TIERS,
    paceSeconds, BUZZ, tilePoints, ranked, standings, formatDate, canSpeak, answerText, questionText,
-   orderScore, buzzLockLeft, Cast */
+   orderScore, buzzLockLeft, Cast, num */
 // Every screen is a function returning HTML. Buttons carry data-action, handled in actions.js.
 
 // ---------- shared pieces ----------
@@ -29,7 +29,7 @@ function topBar(showBack = true, backTo = 'home') {
         ${syncChip()}
         <button class="chip" data-action="toggleLang">${S.settings.uiLang === 'ar' ? 'English' : 'العربية'}</button>
         ${castBtn()}
-        <button class="icon-btn" data-action="toggleSound" aria-pressed="${S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
+        <button class="icon-btn" data-action="toggleSound" aria-pressed="${!!S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
       </div>
     </header>`;
 }
@@ -47,7 +47,7 @@ function gameTop(label) {
       <div class="round-label">${text}</div>
       <div class="topbar-right">
         ${castBtn()}
-        <button class="icon-btn" data-action="toggleSound" aria-pressed="${S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
+        <button class="icon-btn" data-action="toggleSound" aria-pressed="${!!S.settings.sound}" aria-label="${t('sound')}">${icon(S.settings.sound ? "sound" : "mute")}</button>
       </div>
     </header>`;
 }
@@ -60,8 +60,8 @@ function scoreStrip(activeId) {
         <div style="--player:${playerColour(p)}" class="score-chip ${p.id === activeId ? 'active' : ''}">
           <span class="avatar">${portrait(p)}</span>
           <span class="score-name">${esc(p.name)}</span>
-          <b data-score="${esc(p.id)}">${g.shown[p.id]}</b>
-          ${g.streak[p.id] >= 2 ? `<span class="streak">🔥${g.streak[p.id]}</span>` : ''}
+          <b data-score="${esc(p.id)}">${num(g.shown[p.id])}</b>
+          ${num(g.streak[p.id]) >= 2 ? `<span class="streak">🔥${num(g.streak[p.id])}</span>` : ''}
         </div>`).join('')}
     </div>`;
 }
@@ -70,6 +70,8 @@ function seg(action, current, items, extra = '') {
   return `<div class="seg">${items.map(([value, label]) => `
     <button aria-pressed="${String(current) === String(value)}" class="seg-btn ${String(current) === String(value) ? 'on' : ''}" data-action="${action}" data-value="${value}" ${extra}>${label}</button>`).join('')}</div>`;
 }
+
+const count = (list) => (Array.isArray(list) ? list.length : 0); // paused-game snapshots come from storage
 
 const flagBtn = (qid, cls = '') => `<button class="flag-btn ${cls} ${S.review.flags[qid] ? 'on' : ''}" data-action="flag" data-id="${qid}" aria-label="${t('flagQuestion')}" title="${t('flagQuestion')}">${icon('flag')}</button>`;
 
@@ -89,7 +91,9 @@ function timerBar(withSeconds = false) {
 // Live feedback while a family types the code they want.
 function codeCheck(code) {
   const n = normCode(code).length;
-  if (n < MIN_CODE) return t('obCodeShort', { n, min: MIN_CODE });
+  const problem = codeProblem(code);
+  if (problem === 'short') return t('obCodeShort', { n, min: NEW_CODE });
+  if (problem) return t('obErr_weak');
   return n >= STRONG_CODE ? `<span class="good">✓ ${t('obCodeOk')}</span>` : t('obCodeWeak');
 }
 
@@ -129,7 +133,7 @@ const VIEWS = {
       <p class="play-line">${t('together')}</p>
       <div class="welcome-actions">
         <button class="btn btn-gold btn-big start-btn" data-action="playGuest">${icon('play')} ${t('playNow')}</button>
-        <button class="family-link" data-action="onboardLang" data-value="${S.settings.uiLang}">${icon('family')} ${t(S.cfg.multiFamily ? 'familyAccess' : 'localAccess')}</button>
+        <button class="family-link" data-action="onboardLang" data-value="${esc(S.settings.uiLang)}">${icon('family')} ${t(S.cfg.multiFamily ? 'familyAccess' : 'localAccess')}</button>
       </div>
       <button class="quiet about-link" data-action="about">${icon('book')} ${t('aboutGame')}</button>
     </main>`,
@@ -141,7 +145,7 @@ const VIEWS = {
         <div class="big-emoji zoom">🏡</div>
         <h1>${t('obWelcome')}</h1>
         ${S.onboard.carry?.game ? `<p>${t('savePreview')}</p>
-          <div class="carry-preview">${S.onboard.carry.game.players.map(p => `<bdi>${esc(p.name)} · ${p.score}</bdi>`).join(' ')}</div>` : ''}
+          <div class="carry-preview">${S.onboard.carry.game.players.map(p => `<bdi>${esc(p.name)} · ${num(p.score)}</bdi>`).join(' ')}</div>` : ''}
         <p class="rules">${t('obWhy')}</p>
         <div class="stack">
           <button class="btn btn-big btn-gold btn-glow" data-action="go" data-to="familyNew">✨ ${t('obNew')}</button>
@@ -427,8 +431,8 @@ const VIEWS = {
                 <tr class="clickable" tabindex="0" data-action="profile" data-name="${esc(r.name)}">
                   <td class="medal">${medals[i] || i + 1}</td>
                   <td class="who-cell"><span class="avatar">${portrait(r)}</span>${esc(r.name)} <small class="rank-label">${rankOf(r.name).icon} ${t('rank_' + rankOf(r.name).id)}</small></td>
-                  <td><b>${r.wins}</b></td><td>${r.games}</td><td>${r.points}</td><td>${r.best}</td>
-                  <td>${r.answered ? Math.round((r.correct / r.answered) * 100) : 0}%</td>
+                  <td><b>${num(r.wins)}</b></td><td>${num(r.games)}</td><td>${num(r.points)}</td><td>${num(r.best)}</td>
+                  <td>${r.answered ? Math.round((num(r.correct) / num(r.answered)) * 100) : 0}%</td>
                 </tr>`).join('')}
             </tbody>
           </table>
@@ -441,7 +445,7 @@ const VIEWS = {
               <div class="game-scores">
                 ${game.players.map((p) => `
                   <span class="game-chip ${(game.winners || []).includes(p.name) ? 'winner' : ''}">
-                    ${(game.winners || []).includes(p.name) ? '👑' : ''}${portrait(p)} ${esc(p.name)} <b>${p.score}</b>
+                    ${(game.winners || []).includes(p.name) ? '👑' : ''}${portrait(p)} ${esc(p.name)} <b>${num(p.score)}</b>
                   </span>`).join('')}
               </div>
             </div>`).join('')}
@@ -468,12 +472,12 @@ const VIEWS = {
         <div class="xp"><div class="xp-fill" style="width:${Math.round(rank.progress * 100)}%"></div></div>
         <p class="hint">${rank.next ? t('toNextRank', { n: rank.next.at - s.points, rank: `${rank.next.icon} ${t(`rank_${rank.next.id}`)}` }) : t('maxRank')}</p>
         <div class="stat-grid">
-          <div><b>${s.games}</b><small>${t('games')}</small></div>
-          <div><b>${s.wins}</b><small>${t('wins')}</small></div>
-          <div><b>${s.points}</b><small>${t('totalPoints')}</small></div>
+          <div><b>${num(s.games)}</b><small>${t('games')}</small></div>
+          <div><b>${num(s.wins)}</b><small>${t('wins')}</small></div>
+          <div><b>${num(s.points)}</b><small>${t('totalPoints')}</small></div>
           <div><b>${pct(s.correct, s.answered)}%</b><small>${t('accuracy')}</small></div>
-          <div><b>${s.bestStreak}</b><small>${t('bestStreak')}</small></div>
-          <div><b>${s.steals}</b><small>${t('steals')}</small></div>
+          <div><b>${num(s.bestStreak)}</b><small>${t('bestStreak')}</small></div>
+          <div><b>${num(s.steals)}</b><small>${t('steals')}</small></div>
         </div>
       </div>
       ${player ? `<div class="card center">
@@ -497,7 +501,7 @@ const VIEWS = {
           <div class="bar-row">
             <span class="bar-name">${subjectIcon(cat)} ${t(`cat_${cat}`)}</span>
             <div class="bar"><div class="bar-fill" style="width:${Math.min(100, (c / Badges.CAT_GOAL) * 100)}%"></div></div>
-            <small class="mastery-num">${c} ✓${a ? ` · ${pct(c, a)}%` : ''}</small>
+            <small class="mastery-num">${num(c)} ✓${a ? ` · ${pct(c, a)}%` : ''}</small>
           </div>`;
         }).join('')}
       </div>
@@ -550,8 +554,8 @@ const VIEWS = {
       const out = [];
       if (fl) {
         out.push(`<button class="btn btn-small btn-green" data-action="resolveFlag" data-id="${q.id}">✓ ${t('putBack')}</button>`);
-        if (q.level < 3) out.push(`<button class="btn btn-small btn-ghost" data-action="moveLevel" data-id="${q.id}" data-value="${q.level + 1}">⬆ ${t('makeHarder')}</button>`);
-        if (q.level > 1) out.push(`<button class="btn btn-small btn-ghost" data-action="moveLevel" data-id="${q.id}" data-value="${q.level - 1}">⬇ ${t('makeEasier')}</button>`);
+        if (q.level < 3) out.push(`<button class="btn btn-small btn-ghost" data-action="moveLevel" data-id="${q.id}" data-value="${num(q.level) + 1}">⬆ ${t('makeHarder')}</button>`);
+        if (q.level > 1) out.push(`<button class="btn btn-small btn-ghost" data-action="moveLevel" data-id="${q.id}" data-value="${num(q.level) - 1}">⬇ ${t('makeEasier')}</button>`);
         out.push(`<button class="btn btn-small btn-ghost" data-action="flag" data-id="${q.id}">✏️ ${t('editFlag')}</button>`);
         out.push(`<button class="btn btn-small btn-red" data-action="retire" data-id="${q.id}">🗑 ${t('retire')}</button>`);
       } else if (R.retired[q.id]) {
@@ -690,7 +694,7 @@ const VIEWS = {
           ${cols.map((c, ci) => {
             const tile = c.tiles[r];
             if (!tile.qid || tile.used) return `<div class="tile done">${tile.used ? '✓' : ''}</div>`;
-            return `<button class="tile lvl-${tile.level}" aria-label="${t('cat_'+c.cat)} · ${t('level'+tile.level)} · ${tilePoints(tile.level,p.level)}" data-action="pickTile" data-col="${ci}" data-row="${r}">${tilePoints(tile.level, p.level)}</button>`;
+            return `<button class="tile lvl-${num(tile.level)}" aria-label="${t('cat_'+c.cat)} · ${t('level'+tile.level)} · ${tilePoints(tile.level,p.level)}" data-action="pickTile" data-col="${ci}" data-row="${r}">${tilePoints(tile.level, p.level)}</button>`;
           }).join('')}`).join('')}
       </div>
       <p class="hint">${t('boardHint')}</p>
@@ -775,7 +779,7 @@ const VIEWS = {
           <span class="tag">${portrait(p)} ${esc(p.name)}${stealing ? ` · 🙋 ${tr(lang, 'stealing')}` : ''}</span>
           <span class="tag">${tr(lang, `cat_${q.cat}`)}</span>
           ${turn.double && !stealing ? '<span class="tag gold">×2</span>' : ''}
-          ${turn.tier ? `<span class="tag gold">${tr(lang, `tier_${turn.tier}`)} · ${CHALLENGE_TIERS[turn.tier].points}</span>` : ''}
+          ${turn.tier ? `<span class="tag gold">${tr(lang, `tier_${turn.tier}`)} · ${num(CHALLENGE_TIERS[turn.tier]?.points)}</span>` : ''}
           ${turn.golden && !stealing ? `<span class="tag gold">✨ ${tr(lang, 'golden')}</span>` : ''}
           ${canSpeak(lang) ? `<button class="icon-btn small" data-action="readAloud" aria-label="${tr(lang, 'readAloud')}">${icon('sound')}</button>` : ''}
           ${flagBtn(q.id)}
@@ -821,14 +825,14 @@ const VIEWS = {
       banner = `
         <div class="big-emoji pop">${turn.golden ? '💛' : '🌟'}</div>
         <h1 class="good">${t('correct', { name: esc(p.name) })}</h1>
-        <p class="points pop">+${earned.points}${earned.bonus ? ` <span class="bonus">+${earned.bonus} 🔥 ${t('streakBonus')}</span>` : ''}</p>
+        <p class="points pop">+${num(earned.points)}${earned.bonus ? ` <span class="bonus">+${num(earned.bonus)} 🔥 ${t('streakBonus')}</span>` : ''}</p>
         ${turn.golden ? `<p class="golden-banner">✨ ${t('goldenWin')} ✨</p>` : ''}`;
     } else if (stealer) {
       banner = turn.steal.correct
         ? `<div class="big-emoji pop">🙋</div><h1 class="good">${t('stealSuccess', { name: esc(stealer.name) })}</h1><p class="points pop">+${POINTS.steal}</p>`
         : `<div class="big-emoji">🤲</div><h1>${t('stealFail')}</h1>`;
     } else if (earned.partial) {
-      banner = `<div class="big-emoji pop">👍</div><h1>${t('almost')}</h1><p class="points">+${earned.points}</p>`;
+      banner = `<div class="big-emoji pop">👍</div><h1>${t('almost')}</h1><p class="points">+${num(earned.points)}</p>`;
     } else {
       banner = `<div class="big-emoji">🤲</div><h1>${res.timeout ? t('timeUp') : t('niceTry')}</h1>`;
     }
@@ -872,9 +876,9 @@ const VIEWS = {
     ${scoreStrip(p.id)}
     <main class="screen narrow lightning">
       ${paceSeconds('lightning', p.level) ? timerBar(true) : '<div class="timer-space"></div>'}
-      <div class="card q-card bolt ${flash ? `flash-${flash}` : ''}" dir="${dirOf(lang)}" lang="${lang}">
+      <div class="card q-card bolt ${flash === 'good' || flash === 'bad' ? `flash-${flash}` : ''}" dir="${dirOf(lang)}" lang="${lang}">
         <div class="q-head">
-          <span class="tag">${portrait(p)} ${esc(p.name)} · #${turn.log.length + 1}</span>
+          <span class="tag">${portrait(p)} ${esc(p.name)} · #${count(turn.log) + 1}</span>
           <span class="tag">${tr(lang, `cat_${q.cat}`)}</span>
           ${flagBtn(q.id)}
         </div>
@@ -885,9 +889,9 @@ const VIEWS = {
         <button class="option opt-1" data-action="lightning" data-value="false"><span class="shape">✗</span>${tr(lang, 'false')}</button>
       </div>
       <div class="bolt-stats">
-        <span class="good">✓ ${turn.right}</span>
-        <span class="bad">✗ ${turn.wrong}</span>
-        ${turn.run >= 2 ? `<span class="hot">🔥 ${turn.run}</span>` : ''}
+        <span class="good">✓ ${num(turn.right)}</span>
+        <span class="bad">✗ ${num(turn.wrong)}</span>
+        ${num(turn.run) >= 2 ? `<span class="hot">🔥 ${num(turn.run)}</span>` : ''}
       </div>
     </main>`;
   },
@@ -902,12 +906,12 @@ const VIEWS = {
     <main class="screen narrow">
       <div class="card center">
         <div class="big-emoji pop">⚡</div>
-        <h1>${t('lightningDone', { name: esc(p.name), n: turn.right })}</h1>
-        <p class="points pop">+${turn.points}</p>
+        <h1>${t('lightningDone', { name: esc(p.name), n: num(turn.right) })}</h1>
+        <p class="points pop">+${num(turn.points)}</p>
       </div>
       <details class="card bolt-log" dir="${dirOf(lang)}" lang="${lang}">
-        <summary>${tr(lang,'review')} (${turn.log.length})</summary>
-        ${turn.log.map((l) => {
+        <summary>${tr(lang,'review')} (${count(turn.log)})</summary>
+        ${(Array.isArray(turn.log) ? turn.log : []).map((l) => {
           const q = byId[l.qid];
           return `<div class="bolt-row ${l.correct ? 'right' : 'wrong'}">
             <span class="bolt-mark">${l.correct ? '✓' : '✗'}</span>
@@ -1013,8 +1017,8 @@ const VIEWS = {
           ${rows.map((r, i) => `
             <div class="bar-row">
               <span class="bar-name">${i === 0 && r.score > 0 ? '👑' : ''}<span class="avatar">${portrait(r)}</span>${esc(r.name)}</span>
-              <div class="bar"><div class="bar-fill grow" style="--w:${(r.score / top) * 100}%"></div></div>
-              <b>${r.score}</b>
+              <div class="bar"><div class="bar-fill grow" style="--w:${(num(r.score) / top) * 100}%"></div></div>
+              <b>${num(r.score)}</b>
             </div>`).join('')}
         </div>
         ${surprises ? `<button class="btn btn-big btn-gold btn-glow" data-action="openStars">${t('starsCta')}</button>
@@ -1068,7 +1072,7 @@ const VIEWS = {
             <div class="podium-name">${esc(r.name)}</div>
             <div class="podium-block ${height[Math.min(r.rank, 3)]}">
               <span class="podium-rank">${['🥇', '🥈', '🥉'][Math.min(r.rank, 3) - 1]}</span>
-              <b>${r.score}</b>
+              <b>${num(r.score)}</b>
             </div>
           </div>`).join('')}
       </div>
@@ -1076,7 +1080,7 @@ const VIEWS = {
         <h1 class="champ">${t(rows[1]?.rank === 1 ? 'sharedWin' : 'champion')}</h1>
         <p class="winner-names">${rows.filter((r) => r.rank === 1).map((r) => `${portrait(r)} ${esc(r.name)}`).join(' & ')}</p>
       </div>` : ''}
-      ${rows.length > 3 ? `<div class="card others">${rows.slice(3).map((r) => `<div class="bar-row"><span class="bar-name"><span class="avatar">${portrait(r)}</span>${esc(r.name)}</span><b>${r.score}</b></div>`).join('')}</div>` : ''}
+      ${rows.length > 3 ? `<div class="card others">${rows.slice(3).map((r) => `<div class="bar-row"><span class="bar-name"><span class="avatar">${portrait(r)}</span>${esc(r.name)}</span><b>${num(r.score)}</b></div>`).join('')}</div>` : ''}
       <div id="unlocks">${g.unlocked ? VIEWS.unlocks(g.unlocked) : ''}</div>
       <p class="hint light">${t('barakallah')}</p>
       ${recap(gameOutcomes(g), rows)}
@@ -1144,8 +1148,8 @@ const VIEWS = {
     }
     if (q.type === 'order') body += `<ul class="car-options">${c.order.map((i) => `<li>${esc(q.items[lang][i])}</li>`).join('')}</ul>`;
     return `
-    ${reading ? (g.reader ? topBar() : gameTop(t('mode_learn'))) : gameTop(`${icon('car')} ${t('carMode')} · ${g.car.asked.length}`)}
-    ${reading ? `<p class="hint">${t('learningN', { n: g.car.asked.length, total: g.car.asked.length + g.car.queue.length })}</p>` : scoreStrip(null)}
+    ${reading ? (g.reader ? topBar() : gameTop(t('mode_learn'))) : gameTop(`${icon('car')} ${t('carMode')} · ${count(g.car.asked)}`)}
+    ${reading ? `<p class="hint">${t('learningN', { n: count(g.car.asked), total: count(g.car.asked) + count(g.car.queue) })}</p>` : scoreStrip(null)}
     <main class="screen narrow">
       <div class="card q-card car-card" lang="${lang}" dir="${dirOf(lang)}">
         <div class="q-head">
@@ -1206,8 +1210,8 @@ const VIEWS = {
           <li>${t('castStep2')}</li>
         </ol>
         <form class="cast-form" data-form="cast">
-          <input class="cast-code" data-input="castCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"
-            dir="ltr" placeholder="K7M4" aria-label="${t('castCodeLabel')}" value="${esc(S.castCode || '')}">
+          <input class="cast-code" data-input="castCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false"
+            dir="ltr" placeholder="K7M4QX" aria-label="${t('castCodeLabel')}" value="${esc(S.castCode || '')}">
           <button class="btn btn-gold" type="submit" ${busy ? 'disabled' : ''}>${t(busy ? 'castConnecting' : 'castConnect')}</button>
         </form>
         ${c.error ? `<p class="cast-error" role="alert">${t(c.error)}</p>` : ''}

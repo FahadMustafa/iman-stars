@@ -16,7 +16,8 @@ const TOML = path.join(ROOT, 'wrangler.toml'); // written once the storage exist
 const WRANGLER = 'npx --yes wrangler@4';
 
 const fnSource = fs.readFileSync(path.join(ROOT, 'functions', 'api', '[name].js'), 'utf8');
-const normalize = vm.runInNewContext(`${fnSource.match(/function normalize[\s\S]*?\n}\n/)[0]}; normalize`);
+const { normalize, codeProblem } = vm.runInNewContext(['normalize', 'codeProblem'].map((f) => fnSource.match(new RegExp(`function ${f}[\\s\\S]*?\\n}\\n`))[0]).join('')
+  + `const NEW_CODE = ${fnSource.match(/const NEW_CODE = (\d+)/)[1]}; ({ normalize, codeProblem })`);
 const familyKey = (code) => `fam:${crypto.createHash('sha256').update(`imanstars:${normalize(code)}`).digest('hex').slice(0, 32)}`;
 
 const state = fs.existsSync(STATE_FILE) ? JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) : {};
@@ -84,6 +85,11 @@ async function main() {
     'class_name = "CastRoom"',
     'script_name = "iman-stars-cast"',
     '',
+    '[[durable_objects.bindings]]',
+    'name = "RATE_LIMIT"',
+    'class_name = "RateLimiter"',
+    'script_name = "iman-stars-cast"',
+    '',
   ].join('\n'));
 
   // 3. The Pages project.
@@ -103,8 +109,8 @@ async function main() {
     if (files.length && (await ask(`Bring your existing games, players and question reviews from data/ online as your family? (y/N) `)).toLowerCase().startsWith('y')) {
       const name = (await ask('Family name (e.g. Mustafa): ')) || 'My';
       let code = '';
-      while (normalize(code).length < 8) {
-        code = await ask('Choose your family code (at least 8 letters or numbers, something only your family would guess): ');
+      while (codeProblem(code)) {
+        code = await ask('Choose your family code (at least 12 letters or numbers, not only digits, something only your family would guess): ');
       }
       const key = familyKey(code);
       if (run(`kv key get "${key}:meta" --namespace-id ${kvId} --remote`, { quiet: true, allowFail: true }).ok) {
@@ -126,7 +132,7 @@ async function main() {
     saveState();
   }
 
-  // 5. Deploy the Cast room relay Worker (Durable Object), then publish Pages.
+  // 5. Deploy the Cast room relay and rate limiter Worker (Durable Objects) first: Pages binds to its classes.
   const castConfig = path.join(ROOT, 'cast-worker', 'wrangler.toml');
   if (fs.existsSync(castConfig)) {
     console.log('Deploying Cast room relay worker…');

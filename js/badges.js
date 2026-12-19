@@ -49,18 +49,19 @@ const Badges = (() => {
       const st = p.stats || {};
       s.games++;
       if ((game.winners || []).includes(name)) s.wins++;
-      s.points += p.score || 0;
-      s.best = Math.max(s.best, p.score || 0);
-      s.correct += p.correct || 0;
-      s.answered += p.answered || 0;
+      s.points += Number(p.score) || 0;
+      s.best = Math.max(s.best, Number(p.score) || 0);
+      s.correct += Number(p.correct) || 0;
+      s.answered += Number(p.answered) || 0;
       if (p.answered >= 6 && p.correct === p.answered) s.perfectGames++;
-      for (const k of ['steals', 'golden', 'buzzWins', 'orderPerfect', 'brave', 'allIn', 'topTier']) s[k] += st[k] || 0;
-      s.bestStreak = Math.max(s.bestStreak, st.bestStreak || 0);
-      s.lightning = Math.max(s.lightning, st.lightning || 0);
-      for (const [cat, [c, a]] of Object.entries(st.cats || {})) {
+      for (const k of ['steals', 'golden', 'buzzWins', 'orderPerfect', 'brave', 'allIn', 'topTier']) s[k] += Number(st[k]) || 0;
+      s.bestStreak = Math.max(s.bestStreak, Number(st.bestStreak) || 0);
+      s.lightning = Math.max(s.lightning, Number(st.lightning) || 0);
+      for (const [cat, ca] of Object.entries(st.cats || {})) {
+        if (!CATS.includes(cat) || !Array.isArray(ca)) continue;
         const x = (s.cats[cat] ||= [0, 0]);
-        x[0] += c;
-        x[1] += a;
+        x[0] += Number(ca[0]) || 0;
+        x[1] += Number(ca[1]) || 0;
       }
     }
     return s;
