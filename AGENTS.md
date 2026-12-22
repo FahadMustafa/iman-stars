@@ -40,3 +40,6 @@ npm test                          # all tools/test-*.js suites (node --test); np
 - New public files need adding to `PUBLIC` in `tools/build.js` and the file list in `tools/test-release.js`. A new `tools/test-*.js` suite is picked up by `npm test` automatically.
 - Never delete `.deploy-state.json`: without it `tools/deploy.js` creates a new KV namespace and families lose their data.
 - Run `node tools/validate-questions.js` after editing any question file, and `node tools/build.js` after adding files or changing `sw.js`.
+
+- The full deploy record, including how to restore `.deploy-state.json`, is in the maintainer's beads: `bd recall iman-stars-deploy`. Keep it out of tracked files.
+- Verify a deploy at https://iman-stars.com. Direct requests to `*.pages.dev` often time out from the maintainer's network.
